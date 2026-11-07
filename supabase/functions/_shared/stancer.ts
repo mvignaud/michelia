@@ -4,7 +4,8 @@
 // Sans SDK : un simple fetch, clé secrète STANCER_API_KEY (stest_… ou sprod_…) en Basic Auth.
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 
-const STANCER_API_KEY = Deno.env.get("STANCER_API_KEY") ?? "";
+// Espaces autour retirés : une clé recollée depuis un téléphone en traîne souvent un (7/11/2026).
+const STANCER_API_KEY = (Deno.env.get("STANCER_API_KEY") ?? "").trim();
 const API = "https://api.stancer.com/v2";
 // Les clients (customers) sont encore sur l'API v1 de Stancer.
 const API_V1 = "https://api.stancer.com";
