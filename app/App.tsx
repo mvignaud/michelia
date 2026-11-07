@@ -665,10 +665,9 @@ function Chat() {
   // Lire une réponse à voix haute ; un second appui la coupe.
   function ecouterReponse(item: Bubble) {
     if (voixCharge) return;
-    const stop = voixParle === item.id;
-    if (!stop) setVoixCharge(item.id);
+    if (voixParle !== item.id) setVoixCharge(item.id);
     ecouter(item.id, plain(item.content), () => setVoixParle((id) => (id === item.id ? undefined : id)))
-      .then(() => setVoixParle(stop ? undefined : item.id))
+      .then((parle) => setVoixParle(parle ? item.id : undefined))
       .catch((e) => {
         setVoixParle(undefined);
         const content = e instanceof Error && e.message ? e.message : "J'ai la voix coincée dans le tuyau. Réessaie dans un moment, con.";

@@ -11,6 +11,8 @@ export const VOIX_POSSIBLE = Platform.OS === 'web' && typeof window !== 'undefin
 const gardes = new Map<string, string>();
 const MAX_GARDES = 20;
 let enCours: { id: string; audio: HTMLAudioElement } | null = null;
+// Chaque arrêt ou nouvelle écoute change de génération : un audio arrivé après coup ne parle pas.
+let generation = 0;
 
 // Le bouton « Écouter » ne sort que si la voix est ouverte (voix_active et une voix choisie).
 export async function voixOuverte(): Promise<boolean> {
@@ -34,18 +36,21 @@ async function chercher(texte: string): Promise<string> {
 }
 
 export function arreter() {
+  generation += 1;
   enCours?.audio.pause();
   enCours = null;
 }
 
 // Lit la réponse `id` ; si c'est déjà elle qui parle, la coupe. `fini` est appelé quand elle se tait.
-export async function ecouter(id: string, texte: string, fini: () => void): Promise<void> {
+// Renvoie vrai si la réponse s'est mise à parler.
+export async function ecouter(id: string, texte: string, fini: () => void): Promise<boolean> {
   if (enCours?.id === id) {
     arreter();
     fini();
-    return;
+    return false;
   }
   arreter();
+  const ticket = generation;
   let url = gardes.get(id);
   if (!url) {
     url = await chercher(texte);
@@ -55,6 +60,11 @@ export async function ecouter(id: string, texte: string, fini: () => void): Prom
       gardes.delete(plusVieux);
       URL.revokeObjectURL(vieilleUrl);
     }
+  }
+  // Coupé (déconnexion, autre réponse) pendant le chargement : on se tait.
+  if (ticket !== generation) {
+    fini();
+    return false;
   }
   const audio = new window.Audio(url);
   enCours = { id, audio };
@@ -66,6 +76,7 @@ export async function ecouter(id: string, texte: string, fini: () => void): Prom
   audio.onerror = fin;
   try {
     await audio.play();
+    return true;
   } catch {
     fin();
     throw new Error('Ton navigateur veut pas me laisser parler. Réessaie en cliquant encore, con.');
