@@ -1,0 +1,73 @@
+import { Platform } from 'react-native';
+import { SUPABASE_ANON_KEY, SUPABASE_URL, getAccessToken, supabase } from './supabase';
+
+// La voix de Michel : la fonction « voix » lit une réponse avec ElevenLabs et renvoie un MP3.
+// Pour l'instant sur le web seulement (site, bureau, extension) ; les applis suivront avec un build.
+// Chaque réponse n'est lue qu'une fois par visite : la réécouter rejoue l'audio gardé ici,
+// sans repasser par ElevenLabs ni recompter le quota.
+
+export const VOIX_POSSIBLE = Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.Audio === 'function';
+
+const gardes = new Map<string, string>();
+const MAX_GARDES = 20;
+let enCours: { id: string; audio: HTMLAudioElement } | null = null;
+
+// Le bouton « Écouter » ne sort que si la voix est ouverte (voix_active et une voix choisie).
+export async function voixOuverte(): Promise<boolean> {
+  if (!VOIX_POSSIBLE) return false;
+  const { data, error } = await supabase.rpc('voix_ouverte');
+  return !error && data === true;
+}
+
+async function chercher(texte: string): Promise<string> {
+  const token = await getAccessToken();
+  const res = await fetch(`${SUPABASE_URL}/functions/v1/voix`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, apikey: SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text: texte }),
+  });
+  if (!res.ok) {
+    const message = await res.text().catch(() => '');
+    throw new Error(message || "J'ai la voix coincée dans le tuyau. Réessaie dans un moment, con.");
+  }
+  return URL.createObjectURL(await res.blob());
+}
+
+export function arreter() {
+  enCours?.audio.pause();
+  enCours = null;
+}
+
+// Lit la réponse `id` ; si c'est déjà elle qui parle, la coupe. `fini` est appelé quand elle se tait.
+export async function ecouter(id: string, texte: string, fini: () => void): Promise<void> {
+  if (enCours?.id === id) {
+    arreter();
+    fini();
+    return;
+  }
+  arreter();
+  let url = gardes.get(id);
+  if (!url) {
+    url = await chercher(texte);
+    gardes.set(id, url);
+    if (gardes.size > MAX_GARDES) {
+      const [plusVieux, vieilleUrl] = gardes.entries().next().value as [string, string];
+      gardes.delete(plusVieux);
+      URL.revokeObjectURL(vieilleUrl);
+    }
+  }
+  const audio = new window.Audio(url);
+  enCours = { id, audio };
+  const fin = () => {
+    if (enCours?.audio === audio) enCours = null;
+    fini();
+  };
+  audio.onended = fin;
+  audio.onerror = fin;
+  try {
+    await audio.play();
+  } catch {
+    fin();
+    throw new Error('Ton navigateur veut pas me laisser parler. Réessaie en cliquant encore, con.');
+  }
+}

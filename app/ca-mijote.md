@@ -34,10 +34,10 @@ C'est épluché, c'est coupé, ça attend son tour.
 
 - **L'ultra-hard des abonnés** : pour les abonnés MichelIA+, un ultra-hard encore plus corsé, servi par un autre cerveau que le mien d'habitude. On règle le moteur avant de le sortir.
 - **Les tons durs dans les applis** : le hard et l'ultra-hard, déjà sur le site, arriveront dans les applis de l'iPhone et d'Android quand Apple et Google auront validé une étiquette « réservé aux adultes ». Faut bien que je présente mes papiers.
+- **La voix de Michel** : un bouton « Écouter » sous mes réponses, et je te les lis de vive voix, avec l'accent. La machine est montée, je cherche encore la bonne voix, une qui sente le Gers et pas le studio parisien. Quelques réponses par jour pour les inscrits, bien plus avec MichelIA+, d'abord sur le site puis dans les applis.
 - **Quoi de neuf dans l'appli** : les nouveautés du carnet directement dans l'appli, pour que tu saches ce qui a changé sans aller sur le site.
 
 ## Au frais
 
 Pas oublié, juste mis de côté. Ça se bonifie, comme le jambon.
 
-- **La voix de Michel** : tu peux déjà me parler au micro, mais je te réponds par écrit. La suite, c'est que je te réponde de vive voix, avec le vrai accent. Il faut d'abord trouver un vrai Gascon d'accord pour me prêter la sienne, et ça coûte une fortune en électricité. Ça viendra avec MichelIA+.

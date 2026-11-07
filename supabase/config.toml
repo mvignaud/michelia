@@ -89,3 +89,8 @@ verify_jwt = false
 # Appelée par Meta, qui n'a pas de JWT Supabase : l'authenticité vient de la signature X-Hub-Signature-256,
 # vérifiée dans la fonction avec META_APP_SECRET ; la vérification d'adresse (GET) avec META_WEBHOOK_VERIFY_TOKEN.
 verify_jwt = false
+
+[functions.voix]
+# Lecture à voix haute (ElevenLabs) : utilisateur connecté exigé ; la fonction refuse elle-même les
+# comptes anonymes et compte les caractères lus (consume_voix) avant d'appeler ElevenLabs.
+verify_jwt = true

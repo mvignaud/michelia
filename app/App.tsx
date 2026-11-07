@@ -65,6 +65,7 @@ import { TONS_DURS_DISPONIBLES, findTon, loadTon, saveTon, type Ton, type TonId 
 import { TonSheet } from './src/TonSheet';
 import { isOffline, registerServiceWorker } from './src/pwa';
 import { syncPush } from './src/push';
+import { arreter as arreterVoix, ecouter, voixOuverte } from './src/voix';
 import { RichText } from './src/RichText';
 import { makeCard, type Card } from './src/shareCardModel';
 import { ShareSheet } from './src/ShareSheet';
@@ -157,6 +158,10 @@ function Chat() {
   // Toute la conversation à partager (lien public ou texte), et la réponse qu'on vient de copier.
   const [conversation, setConversation] = useState<Echange[] | null>(null);
   const [copied, setCopied] = useState<string>();
+  // La voix de Michel (web, inscrits) : ouverte ou non, la réponse qui se charge et celle qui parle.
+  const [voixOk, setVoixOk] = useState(false);
+  const [voixCharge, setVoixCharge] = useState<string>();
+  const [voixParle, setVoixParle] = useState<string>();
   const [avatar, setAvatar] = useState<Avatar>(() => avatarFromSeed(''));
   // Le carnet des causettes (la plus récente en haut) et celle qui est à l'écran. Une causette nouvelle
   // n'entre dans le carnet qu'au premier échange. Le carnet est aussi tenu dans une réf, à jour tout de suite.
@@ -224,6 +229,12 @@ function Chat() {
       .then(([data, { data: offre }]) => setCotisationOuverte(!!cleAppli(data) && !!(offre as { actif?: boolean } | null)?.actif))
       .catch(() => undefined);
   }, []);
+
+  useEffect(() => {
+    if (!member) return;
+    voixOuverte().then(setVoixOk).catch(() => undefined);
+    return arreterVoix;
+  }, [member]);
 
   // Notifications déjà acceptées : l'appareil suit le compte connecté (et son jeton est rafraîchi).
   const userId = session?.user.id;
@@ -651,6 +662,21 @@ function Chat() {
       .catch(() => {});
   }
 
+  // Lire une réponse à voix haute ; un second appui la coupe.
+  function ecouterReponse(item: Bubble) {
+    if (voixCharge) return;
+    const stop = voixParle === item.id;
+    if (!stop) setVoixCharge(item.id);
+    ecouter(item.id, plain(item.content), () => setVoixParle((id) => (id === item.id ? undefined : id)))
+      .then(() => setVoixParle(stop ? undefined : item.id))
+      .catch((e) => {
+        setVoixParle(undefined);
+        const content = e instanceof Error && e.message ? e.message : "J'ai la voix coincée dans le tuyau. Réessaie dans un moment, con.";
+        setBubbles((all) => [...all, { id: newId(), role: 'assistant', content, local: true }]);
+      })
+      .finally(() => setVoixCharge(undefined));
+  }
+
   // Les étoiles : affichées tout de suite, remises comme avant si la base refuse.
   function rate(index: number, note: number) {
     const item = bubbles[index];
@@ -930,6 +956,20 @@ function Chat() {
                     >
                       <Text style={styles.shareLinkText}>{copied === item.id ? 'Copié !' : 'Copier'}</Text>
                     </Pressable>
+                    {voixOk && member && (
+                      <Pressable
+                        onPress={() => ecouterReponse(item)}
+                        disabled={!!voixCharge}
+                        style={({ pressed }) => [styles.shareLink, pressed && styles.pressed]}
+                        accessibilityRole="button"
+                        accessibilityLabel={voixParle === item.id ? 'Arrêter la lecture' : 'Écouter Michel lire cette réponse'}
+                        hitSlop={8}
+                      >
+                        <Text style={styles.shareLinkText}>
+                          {voixCharge === item.id ? 'Je me racle la gorge…' : voixParle === item.id ? '⏹ Stop' : '🔊 Écouter'}
+                        </Text>
+                      </Pressable>
+                    )}
                   </View>
                   {!!item.note && (
                     <Text style={styles.rated}>
