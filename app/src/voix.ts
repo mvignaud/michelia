@@ -35,6 +35,29 @@ async function chercher(texte: string): Promise<string> {
   return URL.createObjectURL(await res.blob());
 }
 
+// Un seul lecteur pour toute la page. Sur iPhone (Safari, Chrome…), un son ne peut partir que pendant
+// l'appui lui-même : on « déverrouille » donc ce lecteur avec un silence au moment du clic, puis on lui
+// donne le vrai audio une fois arrivé de chez ElevenLabs, plusieurs secondes après.
+const SILENCE = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=';
+let lecteur: HTMLAudioElement | null = null;
+
+function deverrouiller(): HTMLAudioElement {
+  lecteur ??= new window.Audio();
+  lecteur.onended = null;
+  lecteur.onerror = null;
+  lecteur.src = SILENCE;
+  lecteur.play().catch(() => undefined);
+  return lecteur;
+}
+
+// play() peut rester en suspens sur certains navigateurs : au bout de 10 s, on abandonne.
+function jouer(audio: HTMLAudioElement): Promise<void> {
+  return Promise.race([
+    audio.play(),
+    new Promise<void>((_, rejeter) => setTimeout(() => rejeter(new Error('lecture bloquée')), 10_000)),
+  ]);
+}
+
 export function arreter() {
   generation += 1;
   enCours?.audio.pause();
@@ -42,7 +65,7 @@ export function arreter() {
 }
 
 // Lit la réponse `id` ; si c'est déjà elle qui parle, la coupe. `fini` est appelé quand elle se tait.
-// Renvoie vrai si la réponse s'est mise à parler.
+// Renvoie vrai si la réponse s'est mise à parler. À appeler directement dans l'appui (sans attendre avant).
 export async function ecouter(id: string, texte: string, fini: () => void): Promise<boolean> {
   if (enCours?.id === id) {
     arreter();
@@ -50,6 +73,7 @@ export async function ecouter(id: string, texte: string, fini: () => void): Prom
     return false;
   }
   arreter();
+  const audio = deverrouiller();
   const ticket = generation;
   let url = gardes.get(id);
   if (!url) {
@@ -66,18 +90,20 @@ export async function ecouter(id: string, texte: string, fini: () => void): Prom
     fini();
     return false;
   }
-  const audio = new window.Audio(url);
+  audio.src = url;
   enCours = { id, audio };
   const fin = () => {
-    if (enCours?.audio === audio) enCours = null;
+    if (enCours?.audio !== audio || audio.src !== url) return;
+    enCours = null;
     fini();
   };
   audio.onended = fin;
   audio.onerror = fin;
   try {
-    await audio.play();
+    await jouer(audio);
     return true;
   } catch {
+    audio.pause();
     fin();
     throw new Error('Ton navigateur veut pas me laisser parler. Réessaie en cliquant encore, con.');
   }
