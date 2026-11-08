@@ -6,6 +6,7 @@
 // - Chaque inscrit est réservé (profiles.avis_invite_at) avant l'envoi : deux appels simultanés
 //   n'écrivent jamais deux fois ; un envoi refusé libère la réservation pour le lendemain.
 // Déployée sans vérification du JWT : l'appeler en trop n'écrit à personne de plus.
+import "../_shared/sentry.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 import { demandeAvis, envoyerCourrier, TRUSTPILOT_BCC } from "../_shared/courriers.ts";
 

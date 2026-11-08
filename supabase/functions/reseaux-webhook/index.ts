@@ -16,6 +16,7 @@
 // - Coupée par app_config.reseaux_reponses_actif = 'false' ; reseaux_mentions = 'false' coupe les mentions,
 //   reseaux_messages = 'false' les messages privés, reseaux_facebook / reseaux_instagram un réseau.
 // Déployée sans vérification du JWT : Meta n'en a pas, l'authenticité vient de la signature.
+import "../_shared/sentry.ts";
 import {
   admin,
   APP_SECRET,

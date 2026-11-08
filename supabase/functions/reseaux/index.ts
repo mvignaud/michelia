@@ -12,6 +12,7 @@
 // - Le journal est purgé au bout de reseaux_conservation_jours (90 par défaut).
 // - Coupée par app_config.reseaux_reponses_actif = 'false'.
 // Déployée sans vérification du JWT : l'appeler en trop ne fait que relire les commentaires.
+import "../_shared/sentry.ts";
 import {
   admin,
   alerteJeton,

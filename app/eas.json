@@ -20,6 +20,9 @@
     },
     "production": {
       "environment": "production",
+      "env": {
+        "SENTRY_ALLOW_FAILURE": "true"
+      },
       "autoIncrement": true
     }
   },

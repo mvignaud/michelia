@@ -4,6 +4,7 @@
 // phrase, gardée dans daily_sayings, puis la fonction « push » l'envoie aux appareils
 // qui l'ont demandée (audience « daily »).
 // Sans danger si quelqu'un d'autre l'appelle : au pire, l'envoi du jour part un peu plus tôt.
+import "../_shared/sentry.ts";
 import Anthropic from "npm:@anthropic-ai/sdk@1.3.0";
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 

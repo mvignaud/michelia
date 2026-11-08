@@ -4,6 +4,7 @@
 // - POST avec ?u=…&t=… (bouton « Se désabonner » des messageries, RFC 8058)
 //   ou { unsubscribe: "u.t" } (lien des e-mails, ouvert dans l'appli) : coupe les nouvelles.
 // Déployée sans vérification du JWT : le droit d'administrateur est vérifié ici.
+import "../_shared/sentry.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 import { corsHeaders } from "../_shared/cors.ts";
 import { escapeHtml, sign } from "../_shared/envois.ts";

@@ -10,6 +10,7 @@
 // Seul le cron l'appelle : il envoie le secret « michelia_plus_cron » du coffre (vault), vérifié ici.
 // Et même rejouée, elle ne prélève qu'une fois par période : l'identifiant unique envoyé à Stancer
 // dépend de l'abonnement, de la période et du nombre d'échecs, et Stancer refuse un doublon.
+import "../_shared/sentry.ts";
 import { admin, stancer, stancerConfigured } from "../_shared/stancer.ts";
 import { abandonnerSepa, confirmerEcheance, confirmerSepa, echecSur, echeanceOfferte, finDePeriode, finirRemise, type Formule, libelle, menageEnAttente, relireSepa, remiseFinie, reprendrePremiersSepa, safeError } from "../_shared/abonnement.ts";
 import { reprendreEvenements, synchroniserEko } from "../_shared/abonnement-eko.ts";

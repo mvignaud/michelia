@@ -5,6 +5,7 @@
 // (NON_RENEWING_PURCHASE), une ligne par transaction de boutique. MichelIA+ : abonnements
 // auto-renouvelables michelia_plus_mois / michelia_plus_an, suivis dans la table abonnements (voir
 // abonnementBoutique plus bas). Idempotent : RevenueCat peut renvoyer un événement sans doublon.
+import "../_shared/sentry.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;

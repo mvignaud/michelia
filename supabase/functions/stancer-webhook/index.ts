@@ -5,6 +5,7 @@
 // comptoir-paiement à l'enregistrement du webhook (ou STANCER_WEBHOOK_SECRET s'il est posé) :
 // HMAC-SHA256 de « {t}.{corps brut} », comparé en temps constant, à 5 minutes près. Le corps ne sert
 // qu'à trouver le payment intent : le paiement est toujours relu chez Stancer (_shared/stancer.ts).
+import "../_shared/sentry.ts";
 import { confirmPayment, intentOfCardPayment, isCardPaymentId, isPaymentIntentId, webhookSecrets } from "../_shared/stancer.ts";
 
 const TOLERANCE_SECONDS = 300;

@@ -5,6 +5,7 @@
 // - Sans paramètre : le dernier dicton envoyé.
 // Déployée sans vérification du JWT : elle ne montre que le texte déjà envoyé à tout le monde
 // en notification, et n'écrit rien.
+import "../_shared/sentry.ts";
 import satori from "npm:satori@0.18.3";
 import { initWasm, Resvg } from "npm:@resvg/resvg-wasm@2.6.2";
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";

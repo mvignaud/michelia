@@ -19,6 +19,7 @@
 // ({signer: …} comme à la souscription), sans prélèvement : les échéances suivantes partent dessus.
 // La carte traverse la fonction le temps d'un appel à Stancer : jamais gardée, jamais dans les journaux.
 // Mêmes garde-fous que le comptoir : Turnstile à chaque carte et plafonds d'essais (comptoir_reserver).
+import "../_shared/sentry.ts";
 import { admin, cleanCard, isCardPaymentId, isPaymentIntentId, stancer, stancerConfigured, stancerCustomer, stancerTest } from "../_shared/stancer.ts";
 import { abandonnerSepa, AUTH_FAILED, confirmerEcheance, confirmerSepa, echecSur, echeanceOfferte, FAILED, finDePeriode, type Formule, isSepaId, libelle, menageEnAttente, MONTANT_VERIF, premierPrelevementSepa, prixDe, safeError } from "../_shared/abonnement.ts";
 import { CREANCIER, envoyerCourrier, mandatSigne } from "../_shared/courriers.ts";

@@ -8,6 +8,7 @@
 // Les nouveautés sont lues sur le site (nouveautes.json, généré par npm run build:web) :
 // une entrée compte dès qu'elle est en ligne. Désabonnement : fonction « annonces ».
 // Déployée sans vérification du JWT : l'appeler en trop ne fait rien de plus.
+import "../_shared/sentry.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 import { corsHeaders } from "../_shared/cors.ts";
 import { escapeHtml, sign } from "../_shared/envois.ts";

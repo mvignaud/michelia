@@ -3,6 +3,7 @@
 // Les premières questions passent d'abord par un cache de réponses déjà écrites.
 // Michel peut consulter la météo (Open-Meteo) et l'actualité (Google Actualités),
 // deux services gratuits et sans clé.
+import "../_shared/sentry.ts";
 import Anthropic from "npm:@anthropic-ai/sdk@1.3.0";
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 import { corsHeaders } from "../_shared/cors.ts";

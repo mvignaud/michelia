@@ -4,6 +4,7 @@
 // d'abord, et inscrit le total remboursé (rembourse_cents, rembourse_le). L'e-mail de remboursement et
 // l'avoir E-KO partent ensuite de « facturer ». Sans danger si quelqu'un d'autre l'appelle : elle ne fait
 // que relire Stancer et recopier ce qu'il dit.
+import "../_shared/sentry.ts";
 import { admin, isCardPaymentId, remboursementsDe, stancer, stancerConfigured } from "../_shared/stancer.ts";
 
 const PAR_PASSAGE = 40;
