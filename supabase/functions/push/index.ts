@@ -6,6 +6,7 @@
 //   que l'admin a mises en attente.
 // - POST { title, body, url?, audience? | user_ids? } avec la clé service_role : envoi libre,
 //   réutilisable par d'autres fonctions ou scripts (la fonction « dicton » s'en sert, audience « daily »).
+import "../_shared/sentry.ts";
 import webpush from "npm:web-push@3.6.7";
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 import { corsHeaders } from "../_shared/cors.ts";

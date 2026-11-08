@@ -5,6 +5,7 @@
 // EKO_WEBHOOK_SECRET (deux secrets séparés par une virgule pendant un changement de secret).
 // L'envoi est gardé (eko_evenements, un seul par X-Subscriptions-Delivery-Id), acquitté tout de suite,
 // puis traité ; un traitement raté est repris par le cron de michelia-plus-echeances.
+import "../_shared/sentry.ts";
 import { admin } from "../_shared/stancer.ts";
 import { traiterEvenement } from "../_shared/abonnement-eko.ts";
 

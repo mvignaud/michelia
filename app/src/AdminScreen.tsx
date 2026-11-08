@@ -38,6 +38,7 @@ import {
   type UserDay,
   type UserOrder,
 } from './admin';
+import { testerSentry } from './sentry';
 import { SWITCH_COLORS, colors, serif } from './theme';
 
 type Tab = 'stats' | 'members' | 'message' | 'promo';
@@ -367,6 +368,15 @@ function MembersTab() {
           <Text style={styles.secondaryText}>{exporting ? 'Export…' : 'Exporter les membres (CSV)'}</Text>
         </Pressable>
       </View>
+      <Pressable
+        onPress={() => {
+          testerSentry();
+          setNotice('Fausse erreur envoyée à Sentry (inactif en développement).');
+        }}
+        style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}
+      >
+        <Text style={styles.secondaryText}>Tester Sentry</Text>
+      </Pressable>
       {error && <Text style={styles.error}>{error}</Text>}
       {notice && <Text style={styles.notice}>{notice}</Text>}
 

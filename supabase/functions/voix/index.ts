@@ -3,6 +3,7 @@
 // pour les abonnés MichelIA+, et un plafond global du jour pour tenir la facture.
 // Tout se règle dans app_config (voix_*) ; la clé ElevenLabs reste dans le secret ELEVENLABS_API_KEY.
 // Rien n'est enregistré : ni le texte, ni l'audio. Seuls les compteurs de caractères le sont.
+import "../_shared/sentry.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 import { corsHeaders, origineRefusee } from "../_shared/cors.ts";
 

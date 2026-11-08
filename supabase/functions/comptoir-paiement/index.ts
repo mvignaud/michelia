@@ -13,6 +13,7 @@
 // Ouvrir un paiement comme envoyer une carte demande une session Supabase (compte anonyme créé avec le
 // captcha Turnstile) et passe par des plafonds comptés en base (comptoir_reserver), contre les robots
 // qui testent des cartes volées. Seul le visiteur qui a ouvert un paiement peut y mettre une carte.
+import "../_shared/sentry.ts";
 import {
   admin,
   cleanCard,

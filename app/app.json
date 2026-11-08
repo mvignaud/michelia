@@ -47,6 +47,14 @@
         }
       ],
       "expo-web-browser",
+      [
+        "@sentry/react-native/expo",
+        {
+          "url": "https://sentry.io/",
+          "organization": "golden-print",
+          "project": "michelia"
+        }
+      ],
       "expo-apple-authentication",
       [
         "expo-image-picker",

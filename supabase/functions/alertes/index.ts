@@ -4,6 +4,7 @@
 // à alertes_destinataire (contact@michel.beer). Au-delà de RECAP alertes d'un coup, un seul récapitulatif.
 // Une doléance qui laisse un e-mail de contact se répond directement : il sert de Reply-To.
 // Sans danger si quelqu'un d'autre l'appelle : elle n'écrit qu'à Mathieu, et une seule fois par alerte.
+import "../_shared/sentry.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 import { type Alerte, courrier, estEmail, recapitulatif } from "../_shared/alertes.ts";
 import { envoyerCourrier } from "../_shared/courriers.ts";

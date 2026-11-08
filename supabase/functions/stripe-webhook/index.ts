@@ -4,6 +4,7 @@
 // La signature Stripe-Signature est vérifiée avec STRIPE_WEBHOOK_SECRET, sans SDK Stripe :
 // HMAC-SHA256 de « {t}.{corps brut} », comparé en temps constant, à 5 minutes près.
 // L'enregistrement est idempotent (une ligne par session de paiement) : Stripe peut rappeler.
+import "../_shared/sentry.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;

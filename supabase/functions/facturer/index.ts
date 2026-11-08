@@ -6,6 +6,7 @@
 // Appelée toutes les 5 minutes par pg_cron (migration 20261030040000_facturation_eko.sql).
 // Sans danger si quelqu'un d'autre l'appelle : elle ne traite que les pourboires en attente.
 // Jamais les paiements d'essai, jamais les achats des applis (Apple et Google en sont les vendeurs).
+import "../_shared/sentry.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 import { avoirVente, COMPTE_POURBOIRE, EkoError, ekoConfigure, facturerVente, tiersGenerique } from "../_shared/eko.ts";
 import { envoyerAvoir, envoyerRecu, TVA_POURBOIRE } from "../_shared/recu.ts";
