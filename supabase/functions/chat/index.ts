@@ -44,7 +44,6 @@ const PHOTO_BEFORE = "[Ici la personne t'avait montré une photo, que tu ne vois
 const CACHE_MAX_CHARS = 200;
 // Questions sur la météo ou l'actualité : jamais servies depuis le cache, la réponse change chaque jour.
 const FRESH = /m[ée]t[ée]o|temps|pleu|pluie|soleil|neige|orage|chaud|froid|actu|nouvelles|news|info|aujourd|demain|ce soir|week-end|match|score|résultat/i;
-// Demandes de blague : jamais servies depuis le cache, sinon Michel raconte toujours les mêmes.
 // Question qui mérite le gros modèle pour un abonné MichelIA+ : texte long, ou demande de tableau,
 // comparaison, plan, analyse, rédaction, code… Les questions simples restent sur Haiku.
 const COMPLEXE =
@@ -52,6 +51,7 @@ const COMPLEXE =
 const SEUIL_LONG = 300;
 const complexe = (texte: string) => texte.length > SEUIL_LONG || COMPLEXE.test(texte);
 
+// Demandes de blague : jamais servies depuis le cache, sinon Michel raconte toujours les mêmes.
 const JOKE = /blague|histoire dr[ôo]le|devinette|fais[- ]moi rire/i;
 // Questions à la première personne (« je », « mon », « m'… ») : jamais dans le cache, la réponse
 // pourrait reprendre un détail personnel et être resservie à quelqu'un d'autre. Ne restent que
