@@ -519,7 +519,7 @@ Deno.serve(async (req) => {
     return reply(400, "Message invalide ou trop long.", origin);
   }
   // Abonné MichelIA+ avec une question qui s'y prête : gros modèle, réponse plus fournie.
-  const costaud = plus && !photo && !!config.model_plus && complexe(dernier);
+  let costaud = plus && !photo && !!config.model_plus && complexe(dernier);
   if (photo && config.photos_enabled === "false") return reply(403, PHOTOS_CLOSED, origin);
   const counter = {
     p_user: auth.user.id,
@@ -567,6 +567,19 @@ Deno.serve(async (req) => {
       "Miladiou, tout le Gers m'a posé des questions aujourd'hui, je suis rincé. Reviens demain !",
       origin,
     );
+  }
+
+  // Gros modèle limité (par abonné, par heure, et pour tout le monde) : au-delà, Michel répond
+  // avec Haiku, sans rien dire. Une erreur de comptage ne bloque pas non plus le message.
+  if (costaud) {
+    const { data: gros, error: grosError } = await admin.rpc("consume_sonnet", {
+      p_user: auth.user.id,
+      p_day_limit: Number(config.sonnet_jour_plus ?? 15),
+      p_hour_limit: Number(config.sonnet_heure_plus ?? 5),
+      p_global_limit: Number(config.sonnet_jour_global ?? 300),
+    });
+    if (grosError) console.error("sonnet", grosError);
+    if (grosError || gros !== "ok") costaud = false;
   }
 
   const headers = {
