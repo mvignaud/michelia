@@ -234,3 +234,9 @@ Sur le site seulement (les applis suivent les prix d'Apple et de Google). Migrat
   montre la remise et les échéances remisées qui restent (`mon_abonnement`).
 - Comptabilité : la facture E-KO et le paiement Stancer portent le prix remisé (TVA 20 % sur ce prix).
   Les pourboires ne prennent pas de code (un pourboire remisé n'a pas de sens).
+
+## Messages longs et gros modèle (8/11/2026)
+
+- Saisie : jusqu'à `input_max_plus` caractères (8 000) pour un abonné, `input_max_member` (4 000 côté serveur, 2 000 dans le champ de saisie) pour les autres.
+- Quand la question d'un abonné est longue (plus de 300 caractères) ou contient un mot comme tableau, comparer, plan, analyser, rédiger, code…, la fonction `chat` répond avec `model_plus` (Sonnet), effort `effort_plus`, `max_output_tokens_plus` jetons, et la consigne `consigne_plus`. Les autres questions restent sur Haiku. Vider `model_plus` remet tout le monde sur Haiku.
+- Coût : les réponses de ce gros modèle sont comptées à part (`record_sonnet_tokens`, colonnes `sonnet_*` de `usage_daily` et `usage_global`) au prix des réglages `price_sonnet_*_mtok`, et ajoutées au « Coût IA » avec Grok et la voix. Si le modèle ou ses tarifs changent, ajuster `model_plus` et les `price_sonnet_*`.
