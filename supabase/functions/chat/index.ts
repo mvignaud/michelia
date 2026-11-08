@@ -285,8 +285,9 @@ function addUsage(total: Tokens, usage: Anthropic.Messages.Usage) {
 }
 
 // Coût Claude indicatif du back-office : jetons de chaque réponse, par compte et par jour.
-async function recordTokens(userId: string, tokens: Tokens) {
-  const { error } = await admin.rpc("record_tokens", {
+// Les réponses du gros modèle (MichelIA+) sont comptées à part, à leur prix (record_sonnet_tokens).
+async function recordTokens(userId: string, tokens: Tokens, gros: boolean) {
+  const { error } = await admin.rpc(gros ? "record_sonnet_tokens" : "record_tokens", {
     p_user: userId,
     p_input: tokens.input,
     p_output: tokens.output,
@@ -799,7 +800,7 @@ Deno.serve(async (req) => {
         const partial = counted ? undefined : stream?.currentMessage?.usage;
         if (partial) addUsage(tokens, partial);
         if (tokens.input || tokens.output) {
-          keepAlive(recordTokens(userId, tokens).catch((e) => console.error("jetons", e)));
+          keepAlive(recordTokens(userId, tokens, costaud).catch((e) => console.error("jetons", e)));
         }
         controller.close();
       }
