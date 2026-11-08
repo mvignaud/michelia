@@ -25,7 +25,11 @@ declare const Supabase: {
 };
 
 const MAX_HISTORY = 20;
+// Plafond d'un message (réglable : input_max_member / input_max_plus dans app_config) ; MAX_CHARS_ABSOLU
+// protège le serveur et laisse relire d'anciens messages longs d'un abonné qui ne l'est plus.
 const MAX_CHARS = 4000;
+const MAX_CHARS_PLUS = 8000;
+const MAX_CHARS_ABSOLU = 20000;
 // L'appli réduit les photos à 1 024 px en JPEG (≈ 150 Ko) ; au-delà de ~1,1 Mo on refuse.
 const MAX_IMAGE_BASE64 = 1_500_000;
 // Signature en base64 du début de chaque format accepté.
@@ -41,6 +45,13 @@ const CACHE_MAX_CHARS = 200;
 // Questions sur la météo ou l'actualité : jamais servies depuis le cache, la réponse change chaque jour.
 const FRESH = /m[ée]t[ée]o|temps|pleu|pluie|soleil|neige|orage|chaud|froid|actu|nouvelles|news|info|aujourd|demain|ce soir|week-end|match|score|résultat/i;
 // Demandes de blague : jamais servies depuis le cache, sinon Michel raconte toujours les mêmes.
+// Question qui mérite le gros modèle pour un abonné MichelIA+ : texte long, ou demande de tableau,
+// comparaison, plan, analyse, rédaction, code… Les questions simples restent sur Haiku.
+const COMPLEXE =
+  /tableau|compar|diff[ée]rence|avantages|inconv[ée]nients|d[ée]taill|approfond|analys|synth[èe]se|r[ée]sum|r[ée]dige|r[ée]diger|plan d|programme|[ée]tape|strat[ée]gie|business|budget|code|script|fonction|excel|formule|dissertation|rapport|document|expliqu\w* (en d[ée]tail|pr[ée]cis)/i;
+const SEUIL_LONG = 300;
+const complexe = (texte: string) => texte.length > SEUIL_LONG || COMPLEXE.test(texte);
+
 const JOKE = /blague|histoire dr[ôo]le|devinette|fais[- ]moi rire/i;
 // Questions à la première personne (« je », « mon », « m'… ») : jamais dans le cache, la réponse
 // pourrait reprendre un détail personnel et être resservie à quelqu'un d'autre. Ne restent que
@@ -189,7 +200,7 @@ function parseMessages(body: unknown): ChatMessage[] | null {
     const m = messages[i];
     const expected = i % 2 === 0 ? "user" : "assistant";
     if (m?.role !== expected || typeof m.content !== "string") return null;
-    if (m.content.length > MAX_CHARS) return null;
+    if (m.content.length > MAX_CHARS_ABSOLU) return null;
     const last = i === messages.length - 1;
     const image = last && m.image != null ? parseImage(m.image) : undefined;
     if (image === null) return null;
@@ -501,6 +512,13 @@ Deno.serve(async (req) => {
     : plus
       ? Number(config.hourly_limit_plus ?? 60)
       : Number(config.hourly_limit_member ?? 30);
+  // Longueur du dernier message : plafond plus haut pour les abonnés MichelIA+.
+  const dernier = messages[messages.length - 1].content;
+  if (dernier.length > (plus ? Number(config.input_max_plus ?? MAX_CHARS_PLUS) : Number(config.input_max_member ?? MAX_CHARS))) {
+    return reply(400, "Message invalide ou trop long.", origin);
+  }
+  // Abonné MichelIA+ avec une question qui s'y prête : gros modèle, réponse plus fournie.
+  const costaud = plus && !photo && !!config.model_plus && complexe(dernier);
   if (photo && config.photos_enabled === "false") return reply(403, PHOTOS_CLOSED, origin);
   const counter = {
     p_user: auth.user.id,
@@ -563,7 +581,7 @@ Deno.serve(async (req) => {
 
   // Question d'ouverture : on ressert une réponse déjà écrite si la base en a assez de proches.
   // Pas en mode thématique ni avec un ton choisi : la réponse en dépend, elle ne vaut pas pour tout le monde.
-  const question = config.cache_enabled === "false" || modeText || tonText ? null : cacheable(messages);
+  const question = config.cache_enabled === "false" || modeText || tonText || costaud ? null : cacheable(messages);
   const embedding = question ? await embed(question) : null;
   if (embedding) {
     const { data: cached, error } = await admin.rpc("pick_cached_answer", {
@@ -619,6 +637,12 @@ Deno.serve(async (req) => {
         "Pour une ordonnance, un médicament ou une blessure, reste prudent et renvoie vers un professionnel."
       : "",
     config.persona_reminder ?? PERSONA_REMINDER,
+    costaud
+      ? (config.consigne_plus ??
+        "La personne est abonnée à MichelIA+ et sa question demande une vraie réponse : sois complet et détaillé, " +
+          "structure avec des titres, des listes et, quand ça compare ou range des choses, un tableau Markdown " +
+          "(lignes commençant par |, avec la ligne de séparation |---|). Garde ton caractère de Gersois, sans bavarder pour rien.")
+      : "",
     modeText,
     tonText,
     // Blagues tirées au sort dans le répertoire du prompt, pour qu'il ne ressorte pas toujours la première.
@@ -633,9 +657,9 @@ Deno.serve(async (req) => {
   const convo: Anthropic.Messages.MessageParam[] = toApi(messages);
   const ask = (withTools: boolean) =>
     anthropic.messages.stream({
-      model: config.model ?? "claude-haiku-5-5",
-      max_tokens: Number(config.max_output_tokens ?? 2048),
-      output_config: { effort: "low" },
+      model: costaud ? config.model_plus : (config.model ?? "claude-haiku-5-5"),
+      max_tokens: costaud ? Number(config.max_output_tokens_plus ?? 4096) : Number(config.max_output_tokens ?? 2048),
+      output_config: { effort: costaud ? (config.effort_plus === "high" ? "high" : "medium") : "low" },
       ...(tools ? { tools, tool_choice: withTools ? { type: "auto" as const } : { type: "none" as const } } : {}),
       system: [
         { type: "text", text: config.system_prompt, cache_control: { type: "ephemeral" } },

@@ -236,6 +236,19 @@ function Chat() {
     return arreterVoix;
   }, [member]);
 
+  // Abonné MichelIA+ : champ de saisie plus long (le serveur fait foi, réglage input_max_plus).
+  const [abonne, setAbonne] = useState(false);
+  useEffect(() => {
+    if (!member) {
+      setAbonne(false);
+      return;
+    }
+    supabase
+      .rpc('mon_abonnement')
+      .then(({ data, error }) => setAbonne(!error && (data as { statut?: string } | null)?.statut === 'actif'),
+        () => undefined);
+  }, [member, session?.user.id]);
+
   // Notifications déjà acceptées : l'appareil suit le compte connecté (et son jeton est rafraîchi).
   const userId = session?.user.id;
   useEffect(() => {
@@ -1065,7 +1078,7 @@ function Chat() {
                 placeholderTextColor={colors.tertiary}
                 multiline
                 numberOfLines={1}
-                maxLength={2000}
+                maxLength={abonne ? 8000 : 2000}
                 onSubmitEditing={() => send()}
                 submitBehavior="submit"
                 onKeyPress={(e) => {
