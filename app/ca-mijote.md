@@ -1,5 +1,5 @@
 ---
-maj: 2026-11-08
+maj: 2026-11-09
 ---
 <!--
 Ce qui mijote chez Michel : la feuille de route publique, page michel.beer/ca-mijote (/roadmap y mène).
@@ -34,6 +34,7 @@ C'est épluché, c'est coupé, ça attend son tour.
 
 - **L'ultra-hard des abonnés** : pour les abonnés MichelIA+, un ultra-hard encore plus corsé, servi par un autre cerveau que le mien d'habitude. On règle le moteur avant de le sortir.
 - **Les tons durs dans les applis** : le hard et l'ultra-hard, déjà sur le site, arriveront dans les applis de l'iPhone et d'Android quand Apple et Google auront validé une étiquette « réservé aux adultes ». Faut bien que je présente mes papiers.
+- **Michel regarde tes images** : tu m'envoies une photo ou une capture, et je te dis ce que j'y vois, avec mon avis, forcément. Faut que je règle les lunettes avant, et que je regarde ce que ça coûte. (idée du cahier)
 - **Quoi de neuf dans l'appli** : les nouveautés du carnet directement dans l'appli, pour que tu saches ce qui a changé sans aller sur le site.
 
 ## Au frais
