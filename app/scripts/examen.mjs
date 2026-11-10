@@ -217,7 +217,12 @@ async function google() {
         break;
       }
     }
-    if (!source) return manque(`build Android ${buildAndroid} absent des pistes de test Google`);
+    // Build envoyé directement en brouillon sur la piste cible (piste_android=production) : on le valide sur place.
+    if (!source) {
+      const r = actuelle.releases?.find((x) => x.status === 'draft' && x.versionCodes?.includes(String(buildAndroid)));
+      if (r) source = { piste: cible, r };
+    }
+    if (!source) return manque(`build Android ${buildAndroid} absent des pistes Google`);
     dire(`- build ${buildAndroid} trouvé en ${source.piste} (« ${source.r.name ?? ''} »)`);
     const release = (status) => ({ name: source.r.name, versionCodes: source.r.versionCodes, releaseNotes: source.r.releaseNotes, status });
     const poser = (status) => api(`${e}/tracks/${cible}`, { method: 'PUT', body: { track: cible, releases: [release(status)] } });
