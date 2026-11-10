@@ -176,7 +176,7 @@ function StatsTab() {
             order={perActive.tranches.map((t) => t.label)}
           />
           <Text style={styles.small}>
-            Actif : au moins une question sur les 30 derniers jours. Tranches de coût IA (Claude + Grok) par utilisateur, en dollars.
+            Actif : au moins une question sur les 30 derniers jours. Tranches de coût IA (DeepSeek) par utilisateur, en dollars.
           </Text>
         </Section>
       )}

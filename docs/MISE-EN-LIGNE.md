@@ -18,12 +18,12 @@ Compter une heure la première fois. Aucune clé secrète ne va dans ce dépôt 
 
    Pour modifier Michel plus tard : relancer la même requête, ou éditer la ligne dans **Table Editor > app_config**. Effet immédiat, sans redéployer.
 
-5. Réglages dans la même table : `daily_limit` (messages gratuits par jour et par visiteur, 30 par défaut), `global_daily_limit` (plafond pour tout le site, 5 000), `model` (`claude-haiku-5-5`), `max_output_tokens` (2048). Cache des questions d'ouverture : `cache_enabled` (`true` / `false`), `cache_threshold` (proximité minimale entre deux questions, 0,94) et `cache_variants` (nombre de réponses à avoir en réserve avant d'en resservir une, 3). Outils de Michel (météo par Open-Meteo, actualité par Google Actualités, gratuits et sans clé) : `tools_enabled` (`true` par défaut, `false` pour les couper sans redéployer). Les questions sur la météo ou l'actualité ne passent jamais par le cache.
+5. Réglages dans la même table : `daily_limit` (messages gratuits par jour et par visiteur, 30 par défaut), `global_daily_limit` (plafond pour tout le site, 5 000), `model` (`deepseek-flash`), `max_output_tokens` (2048). Cache des questions d'ouverture : `cache_enabled` (`true` / `false`), `cache_threshold` (proximité minimale entre deux questions, 0,94) et `cache_variants` (nombre de réponses à avoir en réserve avant d'en resservir une, 3). Outils de Michel (météo par Open-Meteo, actualité par Google Actualités, gratuits et sans clé) : `tools_enabled` (`true` par défaut, `false` pour les couper sans redéployer). Les questions sur la météo ou l'actualité ne passent jamais par le cache.
 
-## 2. Clé Anthropic
+## 2. Clé DeepSeek
 
-1. Sur [platform.claude.com](https://platform.claude.com) : créer une clé API, acheter du crédit et **fixer un plafond de dépense mensuel**.
-2. Dans Supabase, **Edge Functions > Secrets** : ajouter `ANTHROPIC_API_KEY` avec la clé.
+1. Sur [platform.deepseek.com](https://platform.deepseek.com) : créer une clé API et recharger un petit crédit (pas de rechargement automatique).
+2. Dans Supabase, **Edge Functions > Secrets** : ajouter `DEEPSEEK_API_KEY` avec la clé.
 3. Ajouter aussi `ALLOWED_ORIGINS` = `https://michel.beer,http://localhost:8081` (sites autorisés à appeler Michel).
 
 ## 3. Déployer la fonction
@@ -115,7 +115,7 @@ Trois protections se cumulent :
 
 Dans Supabase > Authentication > **Rate Limits**, baisser aussi « Anonymous sign-ins » (par adresse IP et par heure) à 10 ou 20.
 
-Et côté Anthropic : fixer une limite mensuelle (Settings > Limits) et laisser le rechargement automatique désactivé.
+Et côté DeepSeek : n'y mettre que le crédit voulu, sans rechargement automatique.
 
 ## Avant d'ouvrir au public
 

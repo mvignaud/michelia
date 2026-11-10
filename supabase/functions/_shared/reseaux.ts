@@ -3,7 +3,7 @@
 // et Instagram, signalés par Meta) :
 // l'API Graph de Meta, la plume de Michel, le journal public.reponses_reseaux et les alertes à Mathieu.
 // Mode d'emploi : docs/REPONSES-RESEAUX.md.
-import Anthropic from "npm:@anthropic-ai/sdk@1.3.0";
+import { deepseek } from "./deepseek.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -12,7 +12,6 @@ export const PAGE_TOKEN = Deno.env.get("META_PAGE_TOKEN") ?? "";
 // La clé secrète de l'appli Meta : signe les webhooks, et prouve chaque appel si Meta l'exige.
 export const APP_SECRET = Deno.env.get("META_APP_SECRET") ?? "";
 export const admin = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false } });
-const anthropic = new Anthropic({ apiKey: Deno.env.get("ANTHROPIC_API_KEY") });
 
 export type Reseau = "facebook" | "instagram";
 
@@ -155,18 +154,15 @@ export async function michel(e: Entree, config: Record<string, string>): Promise
     : `<publication>${borne(e.publication, 600)}</publication>\n` +
       `<auteur>${borne(e.auteur ?? "inconnu", 60)}</auteur>\n` +
       `<commentaire>${borne(e.texte, 1500)}</commentaire>`;
-  const message = await anthropic.messages.create({
-    model: config.model ?? "claude-haiku-5-5",
-    // Large : la réflexion du modèle compte dans ce plafond (voir la fonction dicton).
-    max_tokens: 1024,
-    output_config: { effort: "low" },
-    system: [
-      ...(config.system_prompt ? [{ type: "text" as const, text: config.system_prompt, cache_control: { type: "ephemeral" as const } }] : []),
-      { type: "text" as const, text: consigne },
+  const message = await deepseek({
+    modele: config.model ?? "deepseek-flash",
+    maxTokens: 1024,
+    messages: [
+      { role: "system", content: [config.system_prompt, consigne].filter(Boolean).join("\n\n") },
+      { role: "user", content: contenu },
     ],
-    messages: [{ role: "user", content: contenu }],
   });
-  const brut = message.content.map((b) => (b.type === "text" ? b.text : "")).join(" ").trim();
+  const brut = message.texte.trim();
   const m = brut.match(/^\s*(REPONSE|RÉPONSE|SILENCE|MATHIEU)\s*:\s*([\s\S]*)$/i);
   if (!m) return { genre: "silence", texte: `réponse illisible : ${borne(brut, 200)}` };
   const mot = m[1].toUpperCase();
@@ -241,9 +237,9 @@ export async function traiter(
   try {
     verdict = await michel(entree, config);
   } catch (e) {
-    console.error("anthropic", e);
+    console.error("deepseek", e);
     await liberer(id);
-    return { issue: "plus_tard", erreur: `claude : ${(e as Error).message}` };
+    return { issue: "plus_tard", erreur: `deepseek : ${(e as Error).message}` };
   }
   if (verdict.genre === "silence") {
     await finir(id, { statut: "silence", raison: verdict.texte });
