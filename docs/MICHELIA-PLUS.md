@@ -243,6 +243,20 @@ Sur le site seulement (les applis suivent les prix d'Apple et de Google). Migrat
 - Limites du gros modèle : `sonnet_jour_plus` (15 par abonné et par jour), `sonnet_heure_plus` (5 par heure), `sonnet_jour_global` (300 par jour pour tous). Compteur `consume_sonnet` (colonnes `sonnet_messages`). Au-delà, Michel répond avec `deepseek-flash` sans rien dire ; un réglage à 0 coupe la limite correspondante pour de bon (tout en Haiku).
 
 
-## DeepSeek (10/11/2026)
+## Fichiers, réflexion, documents (10/11/2026)
 
-Tout Michel passe par DeepSeek (secret `DEEPSEEK_API_KEY`, client `supabase/functions/_shared/deepseek.ts`) : chat, dicton, réponses aux commentaires. Plus aucun appel Anthropic ni xAI. Les colonnes et fonctions `sonnet_*` gardent leur nom mais comptent le modèle pro ; les colonnes `grok_*` ne servent plus (historique). Les photos restent fermées tant que `vision_active` n'est pas `true` dans `app_config`.
+- Outil `creer_fichier` (csv, doc, txt, md, ics, json ; 3 fichiers et 60 000 caractères au plus par réponse ; inscrits ; interrupteur `fichiers_actif`) : le contenu part dans la fin de réponse (`\u001e{"fichiers":[…]}`) et l'appli web fabrique le téléchargement. Rien n'est stocké. Applis : au prochain build.
+- Bouton 🧠 « Réfléchir » (abonnés, web) : `reflechir: true` force le gros modèle avec réflexion, dans la limite `consume_sonnet`.
+- Document joint (📎, web) : texte lu sur l'appareil, ajouté à la dernière question dans `<document_joint>`, limites `doc_max_member` (12 000 caractères) et `doc_max_plus` (40 000) ; un document envoie un abonné vers le gros modèle.
+- Mémoire de conversation : `historique_member` (20 messages) et `historique_plus` (40).
+- Tons hard et ultra : rappel du ton ajouté à la fin du dernier message et température `temperature_dur` (1,2), DeepSeek suivant mal le début du prompt.
+
+## Recherche internet (10/11/2026)
+
+Outils `recherche` et `lire_page` (API Search & Fetch de DeepSeek, 0,75 $ les 1 000 requêtes, même clé). Réservés aux inscrits ; quotas par jour `recherche_jour_member` (5), `recherche_jour_plus` (30), `recherche_jour_global` (500) ; interrupteur `recherche_active`. Compteur `consume_recherche`, colonne `recherches` de `usage_daily`/`usage_global`. Le coût n'est pas encore dans le « Coût IA » du back-office (≈ 0,00075 $ par recherche).
+
+## Deux cerveaux (10/11/2026)
+
+- **Claude Haiku** (`model`, secret `ANTHROPIC_API_KEY`, `_shared/claude.ts`) répond aux messages ordinaires et à toutes les photos ; dicton et réponses aux commentaires aussi.
+- **DeepSeek** (secret `DEEPSEEK_API_KEY`, `_shared/deepseek.ts`) répond quand la demande contient fichier/Excel/Word/CSV/agenda…, quand un document est joint, avec le bouton 🧠, ou pour une grosse question d'abonné : `model_fichiers` (`deepseek-flash`) ou `model_plus` (`deepseek-v4-pro`, avec réflexion). Seul DeepSeek a l'outil `creer_fichier`.
+- Coût : Haiku dans les colonnes habituelles (`price_*_mtok`), DeepSeek dans les colonnes `sonnet_*` (`price_sonnet_*_mtok`, au prix du modèle pro : le flash est donc surestimé). Les colonnes `grok_*` ne servent plus (historique) ; xAI est retiré.

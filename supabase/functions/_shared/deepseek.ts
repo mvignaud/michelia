@@ -19,7 +19,7 @@ export type Outil = {
 // Réflexion : false = coupée (le moins cher, le plus rapide), sinon l'effort demandé.
 export type Reflexion = false | "high" | "max";
 // input : jetons d'entrée hors cache ; cacheRead : jetons servis par le cache de DeepSeek (bien moins chers).
-export type Jetons = { input: number; output: number; cacheRead: number };
+export type Jetons = { input: number; output: number; cacheRead: number; cacheWrite: number };
 export type Fin = "fin" | "longueur" | "refus" | "outils";
 export type Reponse = {
   fin: Fin;
@@ -46,11 +46,12 @@ type Morceau = {
   } | null;
 };
 
-export const jetonsVides = (): Jetons => ({ input: 0, output: 0, cacheRead: 0 });
+export const jetonsVides = (): Jetons => ({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0 });
 export const ajouter = (total: Jetons, j: Jetons) => {
   total.input += j.input;
   total.output += j.output;
   total.cacheRead += j.cacheRead;
+  total.cacheWrite += j.cacheWrite;
 };
 
 export async function deepseek(options: {
@@ -58,6 +59,8 @@ export async function deepseek(options: {
   messages: Message[];
   maxTokens: number;
   reflexion?: Reflexion;
+  // Créativité (0 à 2) : n'agit que sans réflexion.
+  temperature?: number;
   outils?: Outil[];
   // false : l'outil ne doit plus être appelé (dernier tour).
   outilsPermis?: boolean;
@@ -91,6 +94,7 @@ export async function deepseek(options: {
         stream_options: { include_usage: true },
         thinking: { type: reflexion ? "enabled" : "disabled" },
         ...(reflexion ? { reasoning_effort: reflexion } : {}),
+        ...(!reflexion && options.temperature != null ? { temperature: options.temperature } : {}),
         ...(options.outils?.length
           ? { tools: options.outils, tool_choice: options.outilsPermis === false ? "none" : "auto" }
           : {}),

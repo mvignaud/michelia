@@ -1,7 +1,7 @@
 # michelia
 IA 100% Open-Source Made In Gers
 
-MichelIA, c'est Michel : un vieux Gersois coincé dans un ordinateur, qui râle beaucoup, a un avis sur tout et répond quand même à tes questions. Le personnage est joué par DeepSeek.
+MichelIA, c'est Michel : un vieux Gersois coincé dans un ordinateur, qui râle beaucoup, a un avis sur tout et répond quand même à tes questions. Le personnage est joué par Claude (Anthropic) et, pour les fichiers et les grosses questions, par DeepSeek.
 
 ## Contenu du dépôt
 
@@ -18,7 +18,7 @@ MichelIA, c'est Michel : un vieux Gersois coincé dans un ordinateur, qui râle 
 
 ## Principes
 
-- **Aucune clé secrète dans le dépôt.** La clé DeepSeek (DEEPSEEK_API_KEY) vit dans les secrets Supabase ; l'appli ne contient que l'URL et la clé publique Supabase.
+- **Aucune clé secrète dans le dépôt.** La clé Anthropic vit dans les secrets Supabase ; l'appli ne contient que l'URL et la clé publique Supabase.
 - **Le prompt de Michel n'est pas versionné** : il est stocké dans la table `app_config` et se modifie sans redéployer.
 - **Quota quotidien** par visiteur (compte anonyme Supabase), réglable dans `app_config`.
 - **Transparence** : l'appli dit clairement que Michel est une IA.

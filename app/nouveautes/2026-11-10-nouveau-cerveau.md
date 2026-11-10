@@ -1,7 +1,7 @@
 ---
 date: 2026-11-10
-titre: Michel change de cerveau
+titre: Michel a un deuxième cerveau
 type: nouveau
 plateformes: web
 ---
-J'ai changé de tête : je tourne maintenant sur DeepSeek, un autre cerveau d'ordinateur, pour tous les tons et pour tout le monde. Même Michel, même accent, mêmes limites. Pour les abonnés MichelIA+, les grosses questions (tableaux, plans, analyses) passent par un cerveau qui prend le temps de réfléchir avant de répondre. Petite contrepartie : tant que je n'ai pas retrouvé mes lunettes, les photos sont rangées au placard.
+J'ai pris un deuxième cerveau d'ordinateur, DeepSeek, pour les gros travaux : préparer un fichier, lire un document que tu me joins, réfléchir à fond. Pour causer au comptoir, je garde mon cerveau de tous les jours, c'est lui qui connaît le mieux mon accent. Même Michel, mêmes limites, et les photos marchent toujours.

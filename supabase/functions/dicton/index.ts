@@ -5,7 +5,7 @@
 // qui l'ont demandée (audience « daily »).
 // Sans danger si quelqu'un d'autre l'appelle : au pire, l'envoi du jour part un peu plus tôt.
 import "../_shared/sentry.ts";
-import { deepseek } from "../_shared/deepseek.ts";
+import Anthropic from "npm:@anthropic-ai/sdk@1.3.0";
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 
 type Kind = "dicton" | "coup_de_gueule";
@@ -13,6 +13,7 @@ type Kind = "dicton" | "coup_de_gueule";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const admin = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false } });
+const anthropic = new Anthropic({ apiKey: Deno.env.get("ANTHROPIC_API_KEY") });
 
 const TITLES: Record<Kind, string> = {
   dicton: "Le dicton de Michel",
@@ -60,23 +61,28 @@ async function write(kind: Kind, now: Date, config: Record<string, string>) {
     .replaceAll("{kind}", kind === "dicton" ? "dicton" : "coup de gueule")
     .replaceAll("{date}", date);
 
-  // Sans réflexion : la phrase sort directement, courte.
-  const message = await deepseek({
-    modele: config.model ?? "deepseek-flash",
-    maxTokens: 1024,
+  const message = await anthropic.messages.create({
+    model: config.model ?? "claude-haiku-5-5",
+    // Large : la réflexion du modèle compte dans ce plafond. À 200, elle mangeait tout
+    // et aucune phrase ne sortait (30/10). La phrase elle-même reste courte.
+    max_tokens: 1024,
+    output_config: { effort: "low" },
+    system: config.system_prompt ? [{ type: "text", text: config.system_prompt }] : undefined,
     messages: [
-      ...(config.system_prompt ? [{ role: "system" as const, content: config.system_prompt }] : []),
       {
         role: "user",
         content: already ? `${instruction}\n\nDéjà dit ces derniers jours, ne le répète pas :\n${already}` : instruction,
       },
     ],
   });
-  const text = cleanSaying(message.texte);
+  const text = cleanSaying(
+    message.content.map((block) => (block.type === "text" ? block.text : "")).join(" "),
+  );
   if (text.length < 10) {
-    throw new Error(`dicton trop court : ${JSON.stringify(text)} (${message.fin})`);
+    const blocks = message.content.map((block) => block.type).join(",");
+    throw new Error(`dicton trop court : ${JSON.stringify(text)} (${message.stop_reason}, ${blocks})`);
   }
-  return { text, usage: { input_tokens: message.jetons.input + message.jetons.cacheRead, output_tokens: message.jetons.output } };
+  return { text, usage: message.usage };
 }
 
 async function send(kind: Kind, text: string): Promise<number> {
