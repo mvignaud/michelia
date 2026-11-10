@@ -2,7 +2,7 @@
 // Web seulement pour l'instant : les applis suivront avec un prochain build.
 import { Platform } from 'react-native';
 
-export type Fichier = { nom: string; format: 'csv' | 'doc' | 'txt' | 'md' | 'ics' | 'json'; contenu: string };
+export type Fichier = { nom: string; format: 'csv' | 'doc' | 'txt' | 'md' | 'ics' | 'json' | 'svg'; contenu: string };
 
 const TYPES: Record<Fichier['format'], { ext: string; mime: string }> = {
   csv: { ext: 'csv', mime: 'text/csv;charset=utf-8' },
@@ -11,6 +11,7 @@ const TYPES: Record<Fichier['format'], { ext: string; mime: string }> = {
   md: { ext: 'md', mime: 'text/markdown;charset=utf-8' },
   ics: { ext: 'ics', mime: 'text/calendar;charset=utf-8' },
   json: { ext: 'json', mime: 'application/json;charset=utf-8' },
+  svg: { ext: 'svg', mime: 'image/svg+xml' },
 };
 
 export const fichiersOk = Platform.OS === 'web';

@@ -58,7 +58,7 @@ const PHOTO_BEFORE = "[Ici la personne t'avait montré une photo, que tu ne vois
 const CACHE_MAX_CHARS = 200;
 // Questions sur la météo ou l'actualité : jamais servies depuis le cache, la réponse change chaque jour.
 // Demande de fichier à télécharger : confiée à DeepSeek, qui a l'outil de création de fichiers.
-const DEMANDE_FICHIER = /fichier|excel|\bword\b|\.docx?\b|csv|tableur|agenda|\.ics|\bjson\b|t[ée]l[ée]charg|exporte|exporter/i;
+const DEMANDE_FICHIER = /fichier|excel|\bword\b|\.docx?\b|csv|tableur|agenda|\.ics|\bjson\b|t[ée]l[ée]charg|exporte|exporter|\blogo|\bsvg\b|dessin|illustration|ic[ôo]ne|pictogramme/i;
 const FRESH = /m[ée]t[ée]o|temps|pleu|pluie|soleil|neige|orage|chaud|froid|actu|nouvelles|news|info|aujourd|demain|ce soir|week-end|match|score|résultat/i;
 // Question qui mérite le gros modèle pour un abonné MichelIA+ : texte long, ou demande de tableau,
 // comparaison, plan, analyse, rédaction, code… Les questions simples restent sur le modèle de tous les jours.
@@ -175,8 +175,8 @@ const SEARCH_TOOLS: Outil[] = [
 ];
 // Fichiers que Michel prépare à la demande (tableur, document Word, texte) : le contenu écrit par le modèle
 // est renvoyé à l'appli dans la fin de réponse, qui fabrique le téléchargement. Rien n'est stocké.
-type Fichier = { nom: string; format: "csv" | "doc" | "txt" | "md" | "ics" | "json"; contenu: string };
-const FORMATS_FICHIER = new Set(["csv", "doc", "txt", "md", "ics", "json"]);
+type Fichier = { nom: string; format: "csv" | "doc" | "txt" | "md" | "ics" | "json" | "svg"; contenu: string };
+const FORMATS_FICHIER = new Set(["csv", "doc", "txt", "md", "ics", "json", "svg"]);
 const MAX_FICHIER = 60_000;
 const MAX_FICHIERS = 3;
 const FILE_TOOL: Outil = {
@@ -187,13 +187,13 @@ const FILE_TOOL: Outil = {
       "Prépare un fichier à télécharger quand la personne le demande (tableau Excel, document Word, liste, fiche, " +
       "texte). format « csv » : tableur, séparateur point-virgule, première ligne = en-têtes, guillemets si besoin ; " +
       "« doc » : document Word, contenu en HTML simple (h1, h2, p, ul, li, table, tr, td, strong) ; « txt » ou « md » : texte ; " +
-      "« ics » : agenda à ajouter au téléphone (BEGIN:VCALENDAR… avec des VEVENT, dates en UTC) ; « json » : données structurées. " +
+      "« ics » : agenda à ajouter au téléphone (BEGIN:VCALENDAR… avec des VEVENT, dates en UTC) ; « json » : données structurées ; « svg » : logo, icône ou dessin vectoriel (code SVG complet avec viewBox, formes simples, couleurs franches, pas de script). " +
       "Écris tout le contenu final dans l'appel. Annonce ensuite le fichier en une phrase, sans le recopier.",
     parameters: {
       type: "object",
       properties: {
         nom: { type: "string", description: "Nom du fichier sans extension, par exemple « courses-semaine »." },
-        format: { type: "string", enum: ["csv", "doc", "txt", "md", "ics", "json"] },
+        format: { type: "string", enum: ["csv", "doc", "txt", "md", "ics", "json", "svg"] },
         contenu: { type: "string", description: "Contenu complet du fichier." },
       },
       required: ["nom", "format", "contenu"],
@@ -203,20 +203,20 @@ const FILE_TOOL: Outil = {
 // Le fichier part chez la personne : on enlève ce qui pourrait s'exécuter dans un document HTML.
 function nettoyerHtml(html: string): string {
   return html
-    .replace(/<\s*(script|style|iframe|object|embed|link|meta|form)\b[\s\S]*?(<\s*\/\s*\1\s*>|$)/gi, "")
-    .replace(/<\s*\/?\s*(script|style|iframe|object|embed|link|meta|form)\b[^>]*>/gi, "")
+    .replace(/<\s*(script|style|iframe|object|embed|link|meta|form|foreignObject)\b[\s\S]*?(<\s*\/\s*\1\s*>|$)/gi, "")
+    .replace(/<\s*\/?\s*(script|style|iframe|object|embed|link|meta|form|foreignObject)\b[^>]*>/gi, "")
     .replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "")
     .replace(/javascript:/gi, "");
 }
 function fichierDe(input: Record<string, unknown>): Fichier | string {
   const format = String(input.format ?? "");
   const contenu = String(input.contenu ?? "");
-  if (!FORMATS_FICHIER.has(format)) return "Format inconnu : choisis csv, doc, txt, md, ics ou json.";
+  if (!FORMATS_FICHIER.has(format)) return "Format inconnu : choisis csv, doc, txt, md, ics, json ou svg.";
   if (!contenu.trim()) return "Contenu vide.";
   if (contenu.length > MAX_FICHIER) return "Fichier trop long : raccourcis-le.";
   const nom = String(input.nom ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
     .replace(/[^A-Za-z0-9 _-]/g, "").trim().replace(/\s+/g, "-").slice(0, 60) || "michel";
-  return { nom, format: format as Fichier["format"], contenu: format === "doc" ? nettoyerHtml(contenu) : contenu };
+  return { nom, format: format as Fichier["format"], contenu: format === "doc" || format === "svg" ? nettoyerHtml(contenu) : contenu };
 }
 const pick = (lines: string[]) => lines[Math.floor(Math.random() * lines.length)];
 const askName = () => pick(ASK_NAME);
