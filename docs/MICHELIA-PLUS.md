@@ -255,6 +255,8 @@ Sur le site seulement (les applis suivent les prix d'Apple et de Google). Migrat
 
 Outils `recherche` et `lire_page` (API Search & Fetch de DeepSeek, 0,75 $ les 1 000 requêtes, même clé). Réservés aux inscrits ; quotas par jour `recherche_jour_member` (5), `recherche_jour_plus` (30), `recherche_jour_global` (500) ; interrupteur `recherche_active`. Compteur `consume_recherche`, colonne `recherches` de `usage_daily`/`usage_global`. Le coût n'est pas encore dans le « Coût IA » du back-office (≈ 0,00075 $ par recherche).
 
-## DeepSeek (10/11/2026)
+## Deux cerveaux (10/11/2026)
 
-Tout Michel passe par DeepSeek (secret `DEEPSEEK_API_KEY`, client `supabase/functions/_shared/deepseek.ts`) : chat, dicton, réponses aux commentaires. Plus aucun appel Anthropic ni xAI. Les colonnes et fonctions `sonnet_*` gardent leur nom mais comptent le modèle pro ; les colonnes `grok_*` ne servent plus (historique). Les photos restent fermées tant que `vision_active` n'est pas `true` dans `app_config`.
+- **Claude Haiku** (`model`, secret `ANTHROPIC_API_KEY`, `_shared/claude.ts`) répond aux messages ordinaires et à toutes les photos ; dicton et réponses aux commentaires aussi.
+- **DeepSeek** (secret `DEEPSEEK_API_KEY`, `_shared/deepseek.ts`) répond quand la demande contient fichier/Excel/Word/CSV/agenda…, quand un document est joint, avec le bouton 🧠, ou pour une grosse question d'abonné : `model_fichiers` (`deepseek-flash`) ou `model_plus` (`deepseek-v4-pro`, avec réflexion). Seul DeepSeek a l'outil `creer_fichier`.
+- Coût : Haiku dans les colonnes habituelles (`price_*_mtok`), DeepSeek dans les colonnes `sonnet_*` (`price_sonnet_*_mtok`, au prix du modèle pro : le flash est donc surestimé). Les colonnes `grok_*` ne servent plus (historique) ; xAI est retiré.

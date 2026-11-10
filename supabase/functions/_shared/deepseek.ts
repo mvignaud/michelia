@@ -19,7 +19,7 @@ export type Outil = {
 // Réflexion : false = coupée (le moins cher, le plus rapide), sinon l'effort demandé.
 export type Reflexion = false | "high" | "max";
 // input : jetons d'entrée hors cache ; cacheRead : jetons servis par le cache de DeepSeek (bien moins chers).
-export type Jetons = { input: number; output: number; cacheRead: number };
+export type Jetons = { input: number; output: number; cacheRead: number; cacheWrite: number };
 export type Fin = "fin" | "longueur" | "refus" | "outils";
 export type Reponse = {
   fin: Fin;
@@ -46,11 +46,12 @@ type Morceau = {
   } | null;
 };
 
-export const jetonsVides = (): Jetons => ({ input: 0, output: 0, cacheRead: 0 });
+export const jetonsVides = (): Jetons => ({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0 });
 export const ajouter = (total: Jetons, j: Jetons) => {
   total.input += j.input;
   total.output += j.output;
   total.cacheRead += j.cacheRead;
+  total.cacheWrite += j.cacheWrite;
 };
 
 export async function deepseek(options: {

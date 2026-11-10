@@ -2,7 +2,9 @@
 // de Michel en flux de texte brut. Les clés restent dans les secrets Supabase.
 // Les premières questions passent d'abord par un cache de réponses déjà écrites.
 // Michel peut consulter la météo (Open-Meteo) et l'actualité (Google Actualités),
-// deux services gratuits et sans clé. Le cerveau de Michel est DeepSeek (secret DEEPSEEK_API_KEY).
+// deux services gratuits et sans clé. Deux cerveaux : Claude Haiku (secret ANTHROPIC_API_KEY) pour les
+// messages ordinaires et les photos ; DeepSeek (secret DEEPSEEK_API_KEY) pour les fichiers, les documents
+// joints, la réflexion et les grosses questions de MichelIA+.
 import "../_shared/sentry.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 import { corsHeaders } from "../_shared/cors.ts";
@@ -15,6 +17,7 @@ import {
   type Message,
   type Outil,
 } from "../_shared/deepseek.ts";
+import { claude } from "../_shared/claude.ts";
 import { chercher, lire } from "../_shared/recherche.ts";
 import { consigneBlagues } from "./blagues.ts";
 
@@ -54,6 +57,8 @@ const PHOTO_BEFORE = "[Ici la personne t'avait montré une photo, que tu ne vois
 // Seules les questions d'ouverture courtes et sans chiffres ni adresse vont dans le cache.
 const CACHE_MAX_CHARS = 200;
 // Questions sur la météo ou l'actualité : jamais servies depuis le cache, la réponse change chaque jour.
+// Demande de fichier à télécharger : confiée à DeepSeek, qui a l'outil de création de fichiers.
+const DEMANDE_FICHIER = /fichier|excel|\bword\b|\.docx?\b|csv|tableur|agenda|\.ics|\bjson\b|t[ée]l[ée]charg|exporte|exporter/i;
 const FRESH = /m[ée]t[ée]o|temps|pleu|pluie|soleil|neige|orage|chaud|froid|actu|nouvelles|news|info|aujourd|demain|ce soir|week-end|match|score|résultat/i;
 // Question qui mérite le gros modèle pour un abonné MichelIA+ : texte long, ou demande de tableau,
 // comparaison, plan, analyse, rédaction, code… Les questions simples restent sur le modèle de tous les jours.
@@ -369,16 +374,15 @@ async function loadConfig(): Promise<Record<string, string>> {
 }
 
 // Coût IA indicatif du back-office : jetons de chaque réponse, par compte et par jour.
-// Les réponses du gros modèle (MichelIA+) sont comptées à part, à leur prix (record_sonnet_tokens :
-// le nom est resté, les colonnes servent désormais au modèle « pro » de DeepSeek).
-// DeepSeek ne facture pas l'écriture du cache : la colonne cache_write reste à zéro.
-async function recordTokens(userId: string, tokens: Jetons, gros: boolean) {
-  const { error } = await admin.rpc(gros ? "record_sonnet_tokens" : "record_tokens", {
+// Les réponses de DeepSeek sont comptées à part (record_sonnet_tokens : le nom est resté, les colonnes
+// « sonnet_* » servent à DeepSeek, au prix du modèle pro, donc un peu au-dessus du vrai prix du flash).
+async function recordTokens(userId: string, tokens: Jetons, deepseekRepond: boolean) {
+  const { error } = await admin.rpc(deepseekRepond ? "record_sonnet_tokens" : "record_tokens", {
     p_user: userId,
     p_input: tokens.input,
     p_output: tokens.output,
     p_cache_read: tokens.cacheRead,
-    p_cache_write: 0,
+    p_cache_write: tokens.cacheWrite,
   });
   if (error) console.error("jetons: enregistrement", error);
 }
@@ -658,10 +662,7 @@ Deno.serve(async (req) => {
   }
   // Abonné MichelIA+ avec une question qui s'y prête, un document à analyser ou le bouton « Réfléchir » : gros modèle.
   let costaud = plus && !photo && !!config.model_plus && (complexe(dernier) || !!document || reflechir);
-  // Les photos ne partent que si DeepSeek sait les lire (vision_active = true dans app_config).
-  if (photo && (config.photos_enabled === "false" || config.vision_active !== "true")) {
-    return reply(403, PHOTOS_CLOSED, origin);
-  }
+  if (photo && config.photos_enabled === "false") return reply(403, PHOTOS_CLOSED, origin);
   const counter = {
     p_user: auth.user.id,
     p_limit: limit,
@@ -723,6 +724,11 @@ Deno.serve(async (req) => {
     if (grosError || gros !== "ok") costaud = false;
   }
 
+  // Qui répond : Claude Haiku par défaut (et toujours pour une photo) ; DeepSeek pour une demande de fichier,
+  // un document joint ou une grosse question d'abonné.
+  const fichiersOuverts = !guest && config.tools_enabled !== "false" && config.fichiers_actif !== "false";
+  const parDeepseek = !photo && (costaud || !!document || (fichiersOuverts && DEMANDE_FICHIER.test(dernier)));
+
   const headers = {
     ...corsHeaders(origin),
     "Content-Type": "text/plain; charset=utf-8",
@@ -736,7 +742,7 @@ Deno.serve(async (req) => {
 
   // Question d'ouverture : on ressert une réponse déjà écrite si la base en a assez de proches.
   // Pas en mode thématique ni avec un ton choisi : la réponse en dépend, elle ne vaut pas pour tout le monde.
-  const question = config.cache_enabled === "false" || modeText || tonText || costaud ? null : cacheable(messages);
+  const question = config.cache_enabled === "false" || modeText || tonText || parDeepseek ? null : cacheable(messages);
   const embedding = question ? await embed(question) : null;
   if (embedding) {
     const { data: cached, error } = await admin.rpc("pick_cached_answer", {
@@ -759,11 +765,11 @@ Deno.serve(async (req) => {
   });
   // Interrupteur des outils dans app_config (tools_enabled = false pour les couper).
   const rechercheOuverte = !guest && config.tools_enabled !== "false" && config.recherche_active === "true";
-  // Création de fichiers : inscrits seulement (fichiers_actif = false pour couper).
-  const fichiersOuverts = !guest && config.tools_enabled !== "false" && config.fichiers_actif !== "false";
+  // Création de fichiers : inscrits seulement, et seulement quand DeepSeek répond (fichiers_actif = false pour couper).
+  const fichiersActifs = fichiersOuverts && parDeepseek;
   const tools = config.tools_enabled === "false"
     ? undefined
-    : [...TOOLS, ...(rechercheOuverte ? SEARCH_TOOLS : []), ...(fichiersOuverts ? [FILE_TOOL] : [])];
+    : [...TOOLS, ...(rechercheOuverte ? SEARCH_TOOLS : []), ...(fichiersActifs ? [FILE_TOOL] : [])];
   const fichiersPrets: Fichier[] = [];
   // Une recherche ou une lecture de page = un point du quota du jour (inscrit ou abonné).
   const rechercheAutorisee = async () => {
@@ -784,7 +790,7 @@ Deno.serve(async (req) => {
         ? "Tu as aussi « recherche » (internet) et « lire_page » : sers-t'en pour un fait précis ou récent que " +
           "tu ne connais pas, au lieu d'inventer, et dis d'où vient l'info (le nom du site) sans coller d'adresse."
         : "Pour le reste, tu n'as pas internet. ") +
-      (fichiersOuverts
+      (fichiersActifs
         ? "Tu peux aussi préparer un fichier à télécharger avec « creer_fichier » quand la personne le demande " +
           "(tableau, liste, document) : écris le contenu dedans et ne le recopie pas dans ta réponse."
         : "")
@@ -845,7 +851,7 @@ Deno.serve(async (req) => {
   ];
   // Tons hard / ultra : DeepSeek suit plus volontiers la fin de la conversation que le début du prompt.
   // On rappelle donc le ton au bout du dernier message, et on lâche un peu la température (réglable).
-  const tonDur = TONS_DURS.has(ton) && !!tonText;
+  const tonDur = parDeepseek && TONS_DURS.has(ton) && !!tonText;
   if (tonDur) {
     const dernierApi = convo[convo.length - 1];
     if (dernierApi.role === "user") {
@@ -897,22 +903,31 @@ Deno.serve(async (req) => {
           const tour = jetonsVides();
           let rep;
           try {
-            rep = await deepseek({
-              modele: costaud ? config.model_plus : (config.model ?? "deepseek-flash"),
+            const commun = {
               messages: convo,
               maxTokens: costaud ? Number(config.max_output_tokens_plus ?? 4096) : Number(config.max_output_tokens ?? 2048),
-              reflexion,
-              temperature: tonDur && !costaud ? Number(config.temperature_dur ?? 1.2) : undefined,
               outils: tools,
               outilsPermis: round < MAX_TOOL_ROUNDS,
               signal: arret.signal,
-              onText: (t) => {
+              onText: (t: string) => {
                 if (fresh && (answer || pending) && !/\s$/.test(answer + pending)) pending += "\n\n";
                 fresh = false;
                 push(t);
               },
-              onJetons: (j) => Object.assign(tour, j),
-            });
+              onJetons: (j: Jetons) => Object.assign(tour, j),
+            };
+            rep = parDeepseek
+              ? await deepseek({
+                ...commun,
+                modele: costaud ? config.model_plus : (config.model_fichiers ?? "deepseek-flash"),
+                reflexion,
+                temperature: tonDur && !costaud ? Number(config.temperature_dur ?? 1.2) : undefined,
+              })
+              : await claude({
+                ...commun,
+                modele: config.model ?? "claude-haiku-5-5",
+                systeme: [config.system_prompt, context],
+              });
           } catch (e) {
             // Jetons déjà facturés avant la coupure.
             ajouter(tokens, tour);
