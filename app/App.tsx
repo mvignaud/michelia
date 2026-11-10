@@ -727,8 +727,9 @@ function Chat() {
 
   async function joindre() {
     try {
-      const doc = await choisirDocument();
-      if (doc) setDocJoint(doc);
+      const joint = await choisirDocument();
+      if (joint && 'photo' in joint) setAttached(joint.photo);
+      else if (joint) setDocJoint(joint.document);
     } catch (e) {
       const content = e instanceof Error && e.message ? e.message : 'Hòu, ce document est resté coincé dans le tuyau, con.';
       setBubbles((all) => [...all, { id: newId(), role: 'assistant', content, local: true }]);
@@ -1120,7 +1121,7 @@ function Chat() {
                   onPress={joindre}
                   disabled={busy}
                   accessibilityRole="button"
-                  accessibilityLabel="Joindre un document à lire (texte, CSV, JSON)"
+                  accessibilityLabel="Joindre un document (texte, CSV, JSON) ou une image"
                 >
                   <Text style={styles.attachText}>📎</Text>
                 </Pressable>

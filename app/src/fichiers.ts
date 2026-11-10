@@ -1,6 +1,7 @@
 // Fichiers que Michel prépare (tableur, Word, texte, agenda) et documents que la personne lui joint.
 // Web seulement pour l'instant : les applis suivront avec un prochain build.
 import { Platform } from 'react-native';
+import type { Photo } from './photo';
 
 export type Fichier = { nom: string; format: 'csv' | 'doc' | 'txt' | 'md' | 'ics' | 'json' | 'svg'; contenu: string };
 
@@ -46,24 +47,57 @@ export function telecharger(f: Fichier) {
 }
 
 // Document joint à une question : texte lu sur l'appareil, jamais envoyé ailleurs qu'à Michel.
+// Une image choisie à la place (JPEG, PNG, WebP) devient une photo, comme avec le bouton appareil photo.
 export type Document = { nom: string; texte: string };
+export type Joint = { document: Document } | { photo: Photo };
 const MAX_OCTETS = 300_000;
 const LISIBLES = /\.(txt|md|csv|json|html?|xml|ics|log)$/i;
 
-export function choisirDocument(): Promise<Document | undefined> {
+const MAX_COTE = 1024;
+
+// Réduit une image choisie dans le sélecteur de fichiers : JPEG de 1 024 px de côté au plus, comme les photos.
+async function photoDepuisFichier(fichier: File): Promise<Photo> {
+  const bitmap = await createImageBitmap(fichier).catch(() => {
+    throw new Error('Hòu, ton image est illisible. Essaie avec un JPEG ou un PNG.');
+  });
+  const echelle = Math.min(1, MAX_COTE / Math.max(bitmap.width, bitmap.height));
+  const largeur = Math.max(1, Math.round(bitmap.width * echelle));
+  const hauteur = Math.max(1, Math.round(bitmap.height * echelle));
+  const toile = document.createElement('canvas');
+  toile.width = largeur;
+  toile.height = hauteur;
+  const contexte = toile.getContext('2d');
+  if (!contexte) throw new Error('Hòu, ton image est restée coincée dans le tuyau.');
+  // Fond blanc : un PNG transparent ne devient pas noir en JPEG.
+  contexte.fillStyle = '#fff';
+  contexte.fillRect(0, 0, largeur, hauteur);
+  contexte.drawImage(bitmap, 0, 0, largeur, hauteur);
+  bitmap.close();
+  const data = toile.toDataURL('image/jpeg', 0.7).split(',')[1];
+  return { media_type: 'image/jpeg', data, width: largeur, height: hauteur };
+}
+
+export function choisirDocument(): Promise<Joint | undefined> {
   return new Promise((resolve, reject) => {
     if (!fichiersOk) return resolve(undefined);
     const champ = document.createElement('input');
     champ.type = 'file';
-    champ.accept = '.txt,.md,.csv,.json,.html,.htm,.xml,.ics,.log,text/plain';
+    champ.accept = '.txt,.md,.csv,.json,.html,.htm,.xml,.ics,.log,text/plain,image/jpeg,image/png,image/webp';
     champ.onchange = async () => {
       const fichier = champ.files?.[0];
       if (!fichier) return resolve(undefined);
-      if (!LISIBLES.test(fichier.name) && !fichier.type.startsWith('text/')) {
-        return reject(new Error('Je sais lire le texte, les tableaux CSV et le JSON, con. Pas les PDF ni les Word pour l’instant : colle le texte.'));
+      try {
+        if (/^image\/(jpeg|png|webp)$/.test(fichier.type)) {
+          return resolve({ photo: await photoDepuisFichier(fichier) });
+        }
+        if (!LISIBLES.test(fichier.name) && !fichier.type.startsWith('text/')) {
+          return reject(new Error('Je sais lire le texte, les tableaux CSV, le JSON et les images. Pas les PDF ni les Word pour l’instant : colle le texte.'));
+        }
+        if (fichier.size > MAX_OCTETS) return reject(new Error('Ton document est trop gros pour mes lunettes. Coupe-le en morceaux.'));
+        resolve({ document: { nom: fichier.name.slice(0, 80), texte: await fichier.text() } });
+      } catch (e) {
+        reject(e);
       }
-      if (fichier.size > MAX_OCTETS) return reject(new Error('Ton document est trop gros pour mes lunettes. Coupe-le en morceaux.'));
-      resolve({ nom: fichier.name.slice(0, 80), texte: await fichier.text() });
     };
     champ.oncancel = () => resolve(undefined);
     champ.click();
