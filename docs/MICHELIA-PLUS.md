@@ -243,6 +243,14 @@ Sur le site seulement (les applis suivent les prix d'Apple et de Google). Migrat
 - Limites du gros modèle : `sonnet_jour_plus` (15 par abonné et par jour), `sonnet_heure_plus` (5 par heure), `sonnet_jour_global` (300 par jour pour tous). Compteur `consume_sonnet` (colonnes `sonnet_messages`). Au-delà, Michel répond avec `deepseek-flash` sans rien dire ; un réglage à 0 coupe la limite correspondante pour de bon (tout en Haiku).
 
 
+## Fichiers, réflexion, documents (10/11/2026)
+
+- Outil `creer_fichier` (csv, doc, txt, md, ics, json ; 3 fichiers et 60 000 caractères au plus par réponse ; inscrits ; interrupteur `fichiers_actif`) : le contenu part dans la fin de réponse (`\u001e{"fichiers":[…]}`) et l'appli web fabrique le téléchargement. Rien n'est stocké. Applis : au prochain build.
+- Bouton 🧠 « Réfléchir » (abonnés, web) : `reflechir: true` force le gros modèle avec réflexion, dans la limite `consume_sonnet`.
+- Document joint (📎, web) : texte lu sur l'appareil, ajouté à la dernière question dans `<document_joint>`, limites `doc_max_member` (12 000 caractères) et `doc_max_plus` (40 000) ; un document envoie un abonné vers le gros modèle.
+- Mémoire de conversation : `historique_member` (20 messages) et `historique_plus` (40).
+- Tons hard et ultra : rappel du ton ajouté à la fin du dernier message et température `temperature_dur` (1,2), DeepSeek suivant mal le début du prompt.
+
 ## Recherche internet (10/11/2026)
 
 Outils `recherche` et `lire_page` (API Search & Fetch de DeepSeek, 0,75 $ les 1 000 requêtes, même clé). Réservés aux inscrits ; quotas par jour `recherche_jour_member` (5), `recherche_jour_plus` (30), `recherche_jour_global` (500) ; interrupteur `recherche_active`. Compteur `consume_recherche`, colonne `recherches` de `usage_daily`/`usage_global`. Le coût n'est pas encore dans le « Coût IA » du back-office (≈ 0,00075 $ par recherche).

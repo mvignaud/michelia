@@ -1,4 +1,5 @@
 import { fetch } from 'expo/fetch';
+import { fichiersValides, type Fichier } from './fichiers';
 import type { Photo } from './photo';
 import type { TonId } from './tons';
 import { SUPABASE_ANON_KEY, SUPABASE_URL, getAccessToken } from './supabase';
@@ -6,6 +7,10 @@ import { SUPABASE_ANON_KEY, SUPABASE_URL, getAccessToken } from './supabase';
 // « photo » : la question portait une photo. L'image elle-même (« image ») n'est envoyée
 // qu'avec la dernière question et n'est jamais gardée en mémoire.
 export type ChatMessage = { role: 'user' | 'assistant'; content: string; photo?: boolean; image?: Photo };
+
+// reflechir : MichelIA+, le gros modèle réfléchit ; document : texte d'un fichier joint à la question.
+type Options = { reflechir?: boolean; document?: string };
+type Retour = { name?: string; fichiers?: Fichier[] };
 
 // Séparateur placé par la fonction avant ses informations de fin de réponse (le prénom retenu).
 const TRAILER = '\u001e';
@@ -24,7 +29,8 @@ export async function askMichel(
   ton: TonId | undefined,
   onText: (chunk: string) => void,
   signal?: AbortSignal,
-): Promise<{ name?: string }> {
+  options: Options = {},
+): Promise<Retour> {
   const token = await getAccessToken();
   const controller = new AbortController();
   signal?.addEventListener('abort', () => controller.abort());
@@ -35,7 +41,7 @@ export async function askMichel(
   };
   wait();
   try {
-    return await read(token, messages, name, mode, ton, onText, controller.signal, wait);
+    return await read(token, messages, name, mode, ton, onText, controller.signal, wait, options);
   } catch (e) {
     if (controller.signal.aborted && !signal?.aborted) throw new Error('Michel s’est endormi sur sa chaise. Réessaie, con.');
     throw e;
@@ -53,7 +59,8 @@ async function read(
   onText: (chunk: string) => void,
   signal: AbortSignal,
   alive: () => void,
-): Promise<{ name?: string }> {
+  options: Options,
+): Promise<Retour> {
   const res = await fetch(`${SUPABASE_URL}/functions/v1/chat`, {
     method: 'POST',
     headers: {
@@ -71,6 +78,8 @@ async function read(
       name,
       mode,
       ...(ton && ton !== 'normal' && { ton }),
+      ...(options.reflechir && { reflechir: true }),
+      ...(options.document && { document: options.document }),
     }),
     signal,
   });
@@ -102,8 +111,12 @@ async function read(
   }
 
   try {
-    const info = trailer ? (JSON.parse(trailer) as { prenom?: unknown }) : {};
-    return typeof info.prenom === 'string' ? { name: info.prenom } : {};
+    const info = trailer ? (JSON.parse(trailer) as { prenom?: unknown; fichiers?: unknown }) : {};
+    const fichiers = fichiersValides(info.fichiers);
+    return {
+      ...(typeof info.prenom === 'string' && { name: info.prenom }),
+      ...(fichiers.length > 0 && { fichiers }),
+    };
   } catch {
     return {};
   }

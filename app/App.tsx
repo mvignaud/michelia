@@ -40,6 +40,7 @@ import { inviter, LIEN_AVIS, type Invitation, type Moment } from './src/invitati
 import { NotifyCard } from './src/NotifyCard';
 import { forgetLoginGreeting, loginGreeting } from './src/greeting';
 import { askMichel, type ChatMessage } from './src/chat';
+import { choisirDocument, fichiersOk, nomFichier, telecharger, type Document, type Fichier } from './src/fichiers';
 import { noterReponse, nouvelleCle } from './src/notes';
 import {
   effacerDuCompte,
@@ -141,6 +142,11 @@ function Chat() {
   const [bubbles, setBubbles] = useState<Bubble[]>([]);
   const [draft, setDraft] = useState('');
   const [attached, setAttached] = useState<Photo>();
+  // Document joint à la prochaine question, bouton « Réfléchir » (MichelIA+) et fichiers préparés par Michel
+  // (gardés le temps de la visite : ils ne sont pas enregistrés avec la conversation).
+  const [docJoint, setDocJoint] = useState<Document>();
+  const [reflechir, setReflechir] = useState(false);
+  const [fichiers, setFichiers] = useState<Record<string, Fichier[]>>({});
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState<string>();
   const nameRef = useRef(name);
@@ -578,9 +584,16 @@ function Chat() {
   async function send(input = draft) {
     const text = input.trim();
     const image = attached;
-    if ((!text && !image) || busy) return;
+    const joint = docJoint;
+    const penser = reflechir && abonne;
+    if ((!text && !image && !joint) || busy) return;
 
-    const question: Bubble = { id: newId(), role: 'user', content: text, ...(image && { photo: true, image }) };
+    const question: Bubble = {
+      id: newId(),
+      role: 'user',
+      content: text || (joint ? 'Regarde ce document.' : ''),
+      ...(image && { photo: true, image }),
+    };
     const answerId = newId();
     // Les bulles vont par paires question / réponse ; une paire en échec n'est pas renvoyée à Michel.
     const history = [
@@ -592,6 +605,8 @@ function Chat() {
     dictee.couper();
     setDraft('');
     setAttached(undefined);
+    setDocJoint(undefined);
+    setReflechir(false);
     setBusy(true);
 
     const updateAnswer = (change: (b: Bubble) => Bubble) =>
@@ -614,8 +629,11 @@ function Chat() {
           reponse += chunk;
           updateAnswer((b) => ({ ...b, content: b.content + chunk }));
         },
+        undefined,
+        { reflechir: penser, document: joint ? `Nom du fichier : ${joint.nom}\n${joint.texte}` : undefined },
       );
       if (learned.name) setName(learned.name);
+      if (learned.fichiers) setFichiers((all) => ({ ...all, [answerId]: learned.fichiers! }));
       // Dans l'appli de bureau, une notification si Michel répond pendant qu'on regarde ailleurs.
       notifier(reponse);
     } catch (e) {
@@ -707,6 +725,16 @@ function Chat() {
     }).catch(() => setBubbles((all) => all.map((b) => (b.id === item.id ? { ...b, note: before } : b))));
   }
 
+  async function joindre() {
+    try {
+      const doc = await choisirDocument();
+      if (doc) setDocJoint(doc);
+    } catch (e) {
+      const content = e instanceof Error && e.message ? e.message : 'Hòu, ce document est resté coincé dans le tuyau, con.';
+      setBubbles((all) => [...all, { id: newId(), role: 'assistant', content, local: true }]);
+    }
+  }
+
   async function attach() {
     try {
       const photo = await pickPhoto();
@@ -723,7 +751,7 @@ function Chat() {
     signaler: (content) => setBubbles((all) => [...all, { id: newId(), role: 'assistant', content, local: true }]),
   });
 
-  const canSend = !busy && (draft.trim().length > 0 || !!attached);
+  const canSend = !busy && (draft.trim().length > 0 || !!attached || !!docJoint);
   const suggestions = findMode(mode)?.suggestions ?? DEFAULT_SUGGESTIONS;
   const modeChips = [{ id: undefined, label: '💬 Tout' }, ...MODES];
   const carnetProps = {
@@ -968,6 +996,19 @@ function Chat() {
                     >
                       <Text style={styles.shareLinkText}>{copied === item.id ? 'Copié !' : 'Copier'}</Text>
                     </Pressable>
+                    {fichiersOk &&
+                      (fichiers[item.id] ?? []).map((f) => (
+                        <Pressable
+                          key={nomFichier(f)}
+                          onPress={() => telecharger(f)}
+                          style={({ pressed }) => [styles.shareLink, pressed && styles.pressed]}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Télécharger ${nomFichier(f)}`}
+                          hitSlop={8}
+                        >
+                          <Text style={styles.shareLinkText}>⬇ {nomFichier(f)}</Text>
+                        </Pressable>
+                      ))}
                     {voixOk && member && (
                       <Pressable
                         onPress={() => ecouterReponse(item)}
@@ -1050,6 +1091,19 @@ function Chat() {
                 </Pressable>
               </View>
             )}
+            {docJoint && (
+              <View style={styles.docJoint}>
+                <Text style={styles.docJointText} numberOfLines={1}>📎 {docJoint.nom}</Text>
+                <Pressable
+                  onPress={() => setDocJoint(undefined)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Retirer le document"
+                  hitSlop={8}
+                >
+                  <Text style={styles.previewRemoveText}>✕</Text>
+                </Pressable>
+              </View>
+            )}
             <View style={styles.composer}>
               <Pressable
                 style={({ pressed }) => [styles.attach, pressed && styles.pressed]}
@@ -1060,6 +1114,29 @@ function Chat() {
               >
                 <Text style={styles.attachText}>📷</Text>
               </Pressable>
+              {fichiersOk && (
+                <Pressable
+                  style={({ pressed }) => [styles.attach, pressed && styles.pressed]}
+                  onPress={joindre}
+                  disabled={busy}
+                  accessibilityRole="button"
+                  accessibilityLabel="Joindre un document à lire (texte, CSV, JSON)"
+                >
+                  <Text style={styles.attachText}>📎</Text>
+                </Pressable>
+              )}
+              {abonne && (
+                <Pressable
+                  style={({ pressed }) => [styles.attach, reflechir && styles.micOn, pressed && styles.pressed]}
+                  onPress={() => setReflechir((v) => !v)}
+                  disabled={busy}
+                  accessibilityRole="button"
+                  accessibilityLabel="Faire réfléchir Michel sur la prochaine question"
+                  accessibilityState={{ selected: reflechir }}
+                >
+                  <Text style={styles.attachText}>🧠</Text>
+                </Pressable>
+              )}
               <TextInput
                 style={styles.input}
                 value={draft}
@@ -1351,6 +1428,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   attachText: { fontSize: 19 },
+  docJoint: {
+    ...COLUMN,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingTop: 10,
+  },
+  docJointText: { flex: 1, color: colors.secondary, fontSize: 14 },
   micOn: { backgroundColor: colors.accent },
   micStop: { color: colors.onAccent, fontSize: 16 },
   preview: { ...COLUMN, flexDirection: 'row', paddingHorizontal: 12, paddingTop: 10 },

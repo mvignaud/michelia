@@ -58,6 +58,8 @@ export async function deepseek(options: {
   messages: Message[];
   maxTokens: number;
   reflexion?: Reflexion;
+  // Créativité (0 à 2) : n'agit que sans réflexion.
+  temperature?: number;
   outils?: Outil[];
   // false : l'outil ne doit plus être appelé (dernier tour).
   outilsPermis?: boolean;
@@ -91,6 +93,7 @@ export async function deepseek(options: {
         stream_options: { include_usage: true },
         thinking: { type: reflexion ? "enabled" : "disabled" },
         ...(reflexion ? { reasoning_effort: reflexion } : {}),
+        ...(!reflexion && options.temperature != null ? { temperature: options.temperature } : {}),
         ...(options.outils?.length
           ? { tools: options.outils, tool_choice: options.outilsPermis === false ? "none" : "auto" }
           : {}),
