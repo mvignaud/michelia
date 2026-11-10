@@ -2,12 +2,19 @@
 // de Michel en flux de texte brut. Les clés restent dans les secrets Supabase.
 // Les premières questions passent d'abord par un cache de réponses déjà écrites.
 // Michel peut consulter la météo (Open-Meteo) et l'actualité (Google Actualités),
-// deux services gratuits et sans clé.
+// deux services gratuits et sans clé. Le cerveau de Michel est DeepSeek (secret DEEPSEEK_API_KEY).
 import "../_shared/sentry.ts";
-import Anthropic from "npm:@anthropic-ai/sdk@1.3.0";
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 import { corsHeaders } from "../_shared/cors.ts";
-import { grok, type GrokMessage } from "./grok.ts";
+import {
+  ajouter,
+  type AppelOutil,
+  deepseek,
+  type Jetons,
+  jetonsVides,
+  type Message,
+  type Outil,
+} from "../_shared/deepseek.ts";
 import { consigneBlagues } from "./blagues.ts";
 
 // Seule la dernière question peut porter une photo (en base64) ; les plus anciennes
@@ -45,7 +52,7 @@ const CACHE_MAX_CHARS = 200;
 // Questions sur la météo ou l'actualité : jamais servies depuis le cache, la réponse change chaque jour.
 const FRESH = /m[ée]t[ée]o|temps|pleu|pluie|soleil|neige|orage|chaud|froid|actu|nouvelles|news|info|aujourd|demain|ce soir|week-end|match|score|résultat/i;
 // Question qui mérite le gros modèle pour un abonné MichelIA+ : texte long, ou demande de tableau,
-// comparaison, plan, analyse, rédaction, code… Les questions simples restent sur Haiku.
+// comparaison, plan, analyse, rédaction, code… Les questions simples restent sur le modèle de tous les jours.
 const COMPLEXE =
   /tableau|compar|diff[ée]rence|avantages|inconv[ée]nients|d[ée]taill|approfond|analys|synth[èe]se|r[ée]sum|r[ée]dige|r[ée]diger|plan d|programme|[ée]tape|strat[ée]gie|business|budget|code|script|fonction|excel|formule|dissertation|rapport|document|expliqu\w* (en d[ée]tail|pr[ée]cis)/i;
 const SEUIL_LONG = 300;
@@ -90,31 +97,37 @@ const PERSONA_REMINDER =
 const MAX_TOOL_ROUNDS = 3;
 const TOOL_TIMEOUT_MS = 5000;
 const MAX_NEWS = 8;
-const TOOLS: Anthropic.Messages.Tool[] = [
+const TOOLS: Outil[] = [
   {
-    name: "meteo",
-    description:
-      "Météo actuelle et prévisions jour par jour pour un lieu (ville, village, pays). " +
-      "À utiliser dès qu'on te parle du temps qu'il fait ou qu'il va faire. Sans lieu précisé, prends Auch.",
-    input_schema: {
-      type: "object",
-      properties: {
-        lieu: { type: "string", description: "Nom du lieu, par exemple « Auch » ou « Condom, Gers »." },
-        jours: { type: "integer", minimum: 1, maximum: 7, description: "Nombre de jours de prévision (3 par défaut)." },
+    type: "function",
+    function: {
+      name: "meteo",
+      description:
+        "Météo actuelle et prévisions jour par jour pour un lieu (ville, village, pays). " +
+        "À utiliser dès qu'on te parle du temps qu'il fait ou qu'il va faire. Sans lieu précisé, prends Auch.",
+      parameters: {
+        type: "object",
+        properties: {
+          lieu: { type: "string", description: "Nom du lieu, par exemple « Auch » ou « Condom, Gers »." },
+          jours: { type: "integer", minimum: 1, maximum: 7, description: "Nombre de jours de prévision (3 par défaut)." },
+        },
+        required: ["lieu"],
       },
-      required: ["lieu"],
     },
   },
   {
-    name: "actualites",
-    description:
-      "Derniers titres de l'actualité en français (Google Actualités), avec leur source et leur date. " +
-      "À utiliser pour toute question sur l'actualité, un événement récent, un résultat sportif ou une " +
-      "personnalité dont il faut des nouvelles fraîches. Sans sujet, renvoie la une.",
-    input_schema: {
-      type: "object",
-      properties: {
-        sujet: { type: "string", description: "Mots-clés à chercher, par exemple « Stade Toulousain » ou « Gers »." },
+    type: "function",
+    function: {
+      name: "actualites",
+      description:
+        "Derniers titres de l'actualité en français (Google Actualités), avec leur source et leur date. " +
+        "À utiliser pour toute question sur l'actualité, un événement récent, un résultat sportif ou une " +
+        "personnalité dont il faut des nouvelles fraîches. Sans sujet, renvoie la une.",
+      parameters: {
+        type: "object",
+        properties: {
+          sujet: { type: "string", description: "Mots-clés à chercher, par exemple « Stade Toulousain » ou « Gers »." },
+        },
       },
     },
   },
@@ -166,7 +179,6 @@ const MEMBER_LIMIT = [
   "Miladiou, même au comptoir on me fout la paix plus que ça ! Je ferme boutique, reviens demain, je serai requinqué.",
 ];
 
-const anthropic = new Anthropic({ apiKey: Deno.env.get("ANTHROPIC_API_KEY") });
 const admin = createClient(
   Deno.env.get("SUPABASE_URL")!,
   Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
@@ -213,19 +225,20 @@ function parseMessages(body: unknown): ChatMessage[] | null {
 }
 
 // Messages au format de l'API : la photo de la dernière question passe avant son texte.
-function toApi(messages: ChatMessage[]): Anthropic.Messages.MessageParam[] {
-  return messages.map((m) => {
+function toApi(messages: ChatMessage[]): Message[] {
+  return messages.map((m): Message => {
     const text = m.content.trim();
+    if (m.role === "assistant") return { role: "assistant", content: m.content };
     if (m.image) {
       return {
-        role: m.role,
+        role: "user",
         content: [
-          { type: "image", source: { type: "base64", media_type: m.image.media_type, data: m.image.data } },
+          { type: "image_url", image_url: { url: `data:${m.image.media_type};base64,${m.image.data}` } },
           { type: "text", text: text || PHOTO_ALONE },
         ],
       };
     }
-    return { role: m.role, content: m.photo ? `${PHOTO_BEFORE} ${text}`.trim() : m.content };
+    return { role: "user", content: m.photo ? `${PHOTO_BEFORE} ${text}`.trim() : m.content };
   });
 }
 
@@ -274,25 +287,17 @@ async function loadConfig(): Promise<Record<string, string>> {
   return Object.fromEntries(data.map((row) => [row.key, row.value]));
 }
 
-// Jetons d'une réponse, cumulés sur tous les allers-retours avec les outils.
-type Tokens = { input: number; output: number; cacheRead: number; cacheWrite: number };
-
-function addUsage(total: Tokens, usage: Anthropic.Messages.Usage) {
-  total.input += usage.input_tokens;
-  total.output += usage.output_tokens;
-  total.cacheRead += usage.cache_read_input_tokens ?? 0;
-  total.cacheWrite += usage.cache_creation_input_tokens ?? 0;
-}
-
-// Coût Claude indicatif du back-office : jetons de chaque réponse, par compte et par jour.
-// Les réponses du gros modèle (MichelIA+) sont comptées à part, à leur prix (record_sonnet_tokens).
-async function recordTokens(userId: string, tokens: Tokens, gros: boolean) {
+// Coût IA indicatif du back-office : jetons de chaque réponse, par compte et par jour.
+// Les réponses du gros modèle (MichelIA+) sont comptées à part, à leur prix (record_sonnet_tokens :
+// le nom est resté, les colonnes servent désormais au modèle « pro » de DeepSeek).
+// DeepSeek ne facture pas l'écriture du cache : la colonne cache_write reste à zéro.
+async function recordTokens(userId: string, tokens: Jetons, gros: boolean) {
   const { error } = await admin.rpc(gros ? "record_sonnet_tokens" : "record_tokens", {
     p_user: userId,
     p_input: tokens.input,
     p_output: tokens.output,
     p_cache_read: tokens.cacheRead,
-    p_cache_write: tokens.cacheWrite,
+    p_cache_write: 0,
   });
   if (error) console.error("jetons: enregistrement", error);
 }
@@ -425,24 +430,25 @@ async function news(input: { sujet?: unknown }): Promise<string> {
   return `${topic ? `Actualités sur « ${topic} »` : "À la une"} :\n${lines.join("\n")}`;
 }
 
-// Exécute un outil demandé par Claude ; une panne devient un message d'erreur pour Michel.
-async function runTool(block: Anthropic.Messages.ToolUseBlock): Promise<Anthropic.Messages.ToolResultBlockParam> {
-  const input = (block.input ?? {}) as Record<string, unknown>;
+// Exécute un outil demandé par le modèle ; une panne devient un message d'erreur pour Michel.
+async function runTool(call: AppelOutil): Promise<Message> {
+  let input: Record<string, unknown> = {};
   try {
-    const content = block.name === "meteo"
+    input = JSON.parse(call.function.arguments || "{}");
+  } catch {
+    // arguments illisibles : l'outil prendra ses valeurs par défaut
+  }
+  const name = call.function.name;
+  try {
+    const content = name === "meteo"
       ? await weather(input)
-      : block.name === "actualites"
+      : name === "actualites"
         ? await news(input)
-        : `Outil inconnu : ${block.name}.`;
-    return { type: "tool_result", tool_use_id: block.id, content };
+        : `Outil inconnu : ${name}.`;
+    return { role: "tool", tool_call_id: call.id, content };
   } catch (e) {
-    console.error(`outil ${block.name}`, e);
-    return {
-      type: "tool_result",
-      tool_use_id: block.id,
-      content: "Le service ne répond pas pour l'instant.",
-      is_error: true,
-    };
+    console.error(`outil ${name}`, e);
+    return { role: "tool", tool_call_id: call.id, content: "Le service ne répond pas pour l'instant." };
   }
 }
 
@@ -520,7 +526,10 @@ Deno.serve(async (req) => {
   }
   // Abonné MichelIA+ avec une question qui s'y prête : gros modèle, réponse plus fournie.
   let costaud = plus && !photo && !!config.model_plus && complexe(dernier);
-  if (photo && config.photos_enabled === "false") return reply(403, PHOTOS_CLOSED, origin);
+  // Les photos ne partent que si DeepSeek sait les lire (vision_active = true dans app_config).
+  if (photo && (config.photos_enabled === "false" || config.vision_active !== "true")) {
+    return reply(403, PHOTOS_CLOSED, origin);
+  }
   const counter = {
     p_user: auth.user.id,
     p_limit: limit,
@@ -570,7 +579,7 @@ Deno.serve(async (req) => {
   }
 
   // Gros modèle limité (par abonné, par heure, et pour tout le monde) : au-delà, Michel répond
-  // avec Haiku, sans rien dire. Une erreur de comptage ne bloque pas non plus le message.
+  // avec le modèle de tous les jours, sans rien dire. Une erreur de comptage ne bloque pas non plus le message.
   if (costaud) {
     const { data: gros, error: grosError } = await admin.rpc("consume_sonnet", {
       p_user: auth.user.id,
@@ -668,26 +677,15 @@ Deno.serve(async (req) => {
   ].filter(Boolean).join("\n");
 
   // La conversation s'allonge des appels d'outils et de leurs résultats au fil des allers-retours.
-  const convo: Anthropic.Messages.MessageParam[] = toApi(messages);
-  const ask = (withTools: boolean) =>
-    anthropic.messages.stream({
-      model: costaud ? config.model_plus : (config.model ?? "claude-haiku-5-5"),
-      max_tokens: costaud ? Number(config.max_output_tokens_plus ?? 4096) : Number(config.max_output_tokens ?? 2048),
-      output_config: { effort: costaud ? (config.effort_plus === "high" ? "high" : "medium") : "low" },
-      ...(tools ? { tools, tool_choice: withTools ? { type: "auto" as const } : { type: "none" as const } } : {}),
-      system: [
-        { type: "text", text: config.system_prompt, cache_control: { type: "ephemeral" } },
-        { type: "text", text: context },
-      ],
-      messages: convo,
-    });
-  // Ultra-hard d'un abonné MichelIA+ : Grok répond, Claude reste en secours. Grok n'a ni la vue ni les
-  // outils : une photo ou une question de météo/actu va à Claude.
-  const cleXai = Deno.env.get("XAI_API_KEY");
-  const parGrok = ton === "ultra" && plus && !photo && config.grok_actif === "true" && !!cleXai &&
-    !FRESH.test(messages[messages.length - 1].content);
-  const grokArret = new AbortController();
-  let stream: ReturnType<typeof ask> | undefined;
+  // Un seul bloc système (prompt puis contexte) : le début identique d'un message à l'autre est
+  // gardé en cache par DeepSeek, à prix réduit.
+  const convo: Message[] = [
+    { role: "system", content: `${config.system_prompt}\n\n${context}` },
+    ...toApi(messages),
+  ];
+  // Modèle de tous les jours sans réflexion ; le gros modèle réfléchit (medium/high → high, max → max).
+  const reflexion = costaud ? (config.effort_plus === "max" ? "max" as const : "high" as const) : false;
+  const arret = new AbortController();
 
   const encoder = new TextEncoder();
   const body = new ReadableStream<Uint8Array>({
@@ -698,8 +696,7 @@ Deno.serve(async (req) => {
       let answer = "";
       let complete = false;
       let usedTools = false;
-      const tokens: Tokens = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
-      let counted = false;
+      const tokens: Jetons = jetonsVides();
       const flush = (text: string) => {
         if (!text) return;
         answer += text;
@@ -722,73 +719,51 @@ Deno.serve(async (req) => {
       };
       try {
         let stop: string | null = null;
-        if (parGrok) {
-          try {
-            const grokMessages: GrokMessage[] = [
-              // Prompt allégé pour Grok s'il existe (moins de jetons envoyés à chaque message).
-              {
-                role: "system",
-                content: `${config.grok_system_prompt || config.system_prompt}\n\n${context.replace(outils, sansOutils)}`,
-              },
-              ...messages.map((m) => ({
-                role: m.role,
-                content: m.photo ? `${PHOTO_BEFORE} ${m.content.trim()}`.trim() : m.content,
-              })),
-            ];
-            const { fin, usage } = await grok({
-              cle: cleXai!,
-              conversation: "michel-ultra",
-              modele: config.grok_model ?? "grok-4.20-0309-non-reasoning",
-              messages: grokMessages,
-              maxTokens: Number(config.max_output_tokens ?? 2048),
-              signal: grokArret.signal,
-              onText: push,
-            });
-            stop = fin === "longueur" ? "max_tokens" : fin === "refus" ? "refusal" : "end_turn";
-            if (usage.input || usage.cache || usage.output) {
-              keepAlive(
-                Promise.resolve(
-                  admin.rpc("record_grok_tokens", {
-                    p_user: userId,
-                    p_input: usage.input,
-                    p_output: usage.output,
-                    p_cache: usage.cache,
-                  }),
-                ).then(({ error }) => error && console.error("jetons grok", error)),
-              );
-            }
-          } catch (e) {
-            // Grok a déjà parlé : on ne recommence pas avec Claude, on coupe proprement.
-            if (answer || pending) throw e;
-            console.error("grok, Claude prend la main", e);
-          }
-        }
         for (let round = 1; stop === null; round++) {
-          stream ??= ask(true);
+          // Un nouveau tour après un outil : on saute une ligne si Michel avait déjà parlé.
           let fresh = true;
-          for await (const event of stream) {
-            if (event.type !== "content_block_delta" || event.delta.type !== "text_delta") continue;
-            // Nouveau tour après un outil : on saute une ligne si Michel avait déjà parlé.
-            if (fresh && (answer || pending) && !/\s$/.test(answer + pending)) pending += "\n\n";
-            fresh = false;
-            push(event.delta.text);
+          const tour = jetonsVides();
+          let rep;
+          try {
+            rep = await deepseek({
+              modele: costaud ? config.model_plus : (config.model ?? "deepseek-flash"),
+              messages: convo,
+              maxTokens: costaud ? Number(config.max_output_tokens_plus ?? 4096) : Number(config.max_output_tokens ?? 2048),
+              reflexion,
+              outils: tools,
+              outilsPermis: round < MAX_TOOL_ROUNDS,
+              signal: arret.signal,
+              onText: (t) => {
+                if (fresh && (answer || pending) && !/\s$/.test(answer + pending)) pending += "\n\n";
+                fresh = false;
+                push(t);
+              },
+              onJetons: (j) => Object.assign(tour, j),
+            });
+          } catch (e) {
+            // Jetons déjà facturés avant la coupure.
+            ajouter(tokens, tour);
+            throw e;
           }
-          const final = await stream.finalMessage();
-          addUsage(tokens, final.usage);
-          counted = true;
-          if (final.stop_reason !== "tool_use") {
-            stop = final.stop_reason ?? "end_turn";
+          ajouter(tokens, rep.jetons);
+          if (rep.fin !== "outils") {
+            stop = rep.fin === "longueur" ? "max_tokens" : rep.fin === "refus" ? "refusal" : "end_turn";
             break;
           }
 
           // Michel consulte ses outils, puis reprend la parole avec les résultats.
           usedTools = true;
-          const calls = final.content.filter((b): b is Anthropic.Messages.ToolUseBlock => b.type === "tool_use");
-          const results = await Promise.all(calls.map(runTool));
-          convo.push({ role: "assistant", content: final.content }, { role: "user", content: results });
-          // Dernier tour : plus d'outil, il doit répondre avec ce qu'il a.
-          stream = ask(round + 1 < MAX_TOOL_ROUNDS);
-          counted = false;
+          const results = await Promise.all(rep.outils.map(runTool));
+          convo.push(
+            {
+              role: "assistant",
+              content: rep.texte || null,
+              tool_calls: rep.outils,
+              // Obligatoire quand la réflexion est active et que des outils sont déclarés.
+              ...(reflexion && { reasoning_content: rep.reflexion }),
+            },
+            ...results,
+          );
         }
         const learned = cleanName(pending.match(NAME_TAG)?.[1]);
         flush(pending.replace(NAME_TAG, "").trimEnd());
@@ -806,13 +781,11 @@ Deno.serve(async (req) => {
         }
         if (learned) controller.enqueue(encoder.encode(TRAILER + JSON.stringify({ prenom: learned })));
       } catch (e) {
-        console.error(parGrok ? "grok/anthropic" : "anthropic", e);
+        console.error("deepseek", e);
         controller.enqueue(encoder.encode("\n\nMiladiou, la machine a fait des siennes. Réessaie."));
       } finally {
         // Jetons consommés, même si la réponse a été coupée en route (ils sont facturés quand même).
-        const partial = counted ? undefined : stream?.currentMessage?.usage;
-        if (partial) addUsage(tokens, partial);
-        if (tokens.input || tokens.output) {
+        if (tokens.input || tokens.output || tokens.cacheRead) {
           keepAlive(recordTokens(userId, tokens, costaud).catch((e) => console.error("jetons", e)));
         }
         controller.close();
@@ -828,8 +801,7 @@ Deno.serve(async (req) => {
       }
     },
     cancel() {
-      grokArret.abort();
-      stream?.abort();
+      arret.abort();
     },
   });
 

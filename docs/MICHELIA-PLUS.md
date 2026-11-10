@@ -238,6 +238,11 @@ Sur le site seulement (les applis suivent les prix d'Apple et de Google). Migrat
 ## Messages longs et gros modèle (8/11/2026)
 
 - Saisie : jusqu'à `input_max_plus` caractères (8 000) pour un abonné, `input_max_member` (4 000 côté serveur, 2 000 dans le champ de saisie) pour les autres.
-- Quand la question d'un abonné est longue (plus de 300 caractères) ou contient un mot comme tableau, comparer, plan, analyser, rédiger, code…, la fonction `chat` répond avec `model_plus` (Sonnet), effort `effort_plus`, `max_output_tokens_plus` jetons, et la consigne `consigne_plus`. Les autres questions restent sur Haiku. Vider `model_plus` remet tout le monde sur Haiku.
-- Coût : les réponses de ce gros modèle sont comptées à part (`record_sonnet_tokens`, colonnes `sonnet_*` de `usage_daily` et `usage_global`) au prix des réglages `price_sonnet_*_mtok`, et ajoutées au « Coût IA » avec Grok et la voix. Si le modèle ou ses tarifs changent, ajuster `model_plus` et les `price_sonnet_*`.
-- Limites du gros modèle : `sonnet_jour_plus` (15 par abonné et par jour), `sonnet_heure_plus` (5 par heure), `sonnet_jour_global` (300 par jour pour tous). Compteur `consume_sonnet` (colonnes `sonnet_messages`). Au-delà, Michel répond avec Haiku sans rien dire ; un réglage à 0 coupe la limite correspondante pour de bon (tout en Haiku).
+- Quand la question d'un abonné est longue (plus de 300 caractères) ou contient un mot comme tableau, comparer, plan, analyser, rédiger, code…, la fonction `chat` répond avec `model_plus` (`deepseek-v4-pro`, avec réflexion), effort `effort_plus`, `max_output_tokens_plus` jetons, et la consigne `consigne_plus`. Les autres questions restent sur Haiku. Vider `model_plus` remet tout le monde sur Haiku.
+- Coût : les réponses de ce gros modèle sont comptées à part (`record_sonnet_tokens`, colonnes `sonnet_*` de `usage_daily` et `usage_global`) au prix des réglages `price_sonnet_*_mtok`, et ajoutées au « Coût IA » avec la voix. Si le modèle ou ses tarifs changent, ajuster `model_plus` et les `price_sonnet_*`.
+- Limites du gros modèle : `sonnet_jour_plus` (15 par abonné et par jour), `sonnet_heure_plus` (5 par heure), `sonnet_jour_global` (300 par jour pour tous). Compteur `consume_sonnet` (colonnes `sonnet_messages`). Au-delà, Michel répond avec `deepseek-flash` sans rien dire ; un réglage à 0 coupe la limite correspondante pour de bon (tout en Haiku).
+
+
+## DeepSeek (10/11/2026)
+
+Tout Michel passe par DeepSeek (secret `DEEPSEEK_API_KEY`, client `supabase/functions/_shared/deepseek.ts`) : chat, dicton, réponses aux commentaires. Plus aucun appel Anthropic ni xAI. Les colonnes et fonctions `sonnet_*` gardent leur nom mais comptent le modèle pro ; les colonnes `grok_*` ne servent plus (historique). Les photos restent fermées tant que `vision_active` n'est pas `true` dans `app_config`.
