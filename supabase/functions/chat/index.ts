@@ -15,6 +15,7 @@ import {
   type Message,
   type Outil,
 } from "../_shared/deepseek.ts";
+import { chercher, lire } from "../_shared/recherche.ts";
 import { consigneBlagues } from "./blagues.ts";
 
 // Seule la dernière question peut porter une photo (en base64) ; les plus anciennes
@@ -128,6 +129,38 @@ const TOOLS: Outil[] = [
         properties: {
           sujet: { type: "string", description: "Mots-clés à chercher, par exemple « Stade Toulousain » ou « Gers »." },
         },
+      },
+    },
+  },
+];
+// Recherche sur internet (DeepSeek Search & Fetch) : réservée aux inscrits, avec un quota par jour.
+const SEARCH_TOOLS: Outil[] = [
+  {
+    type: "function",
+    function: {
+      name: "recherche",
+      description:
+        "Cherche sur internet et renvoie les meilleurs résultats (titre, site, date, résumé, adresse). " +
+        "À utiliser quand la question demande un fait précis, récent ou que tu ne connais pas : horaires, prix, " +
+        "mode d'emploi, fiche d'un produit, d'un lieu ou d'une personne publique. Pas pour la météo ni l'actualité " +
+        "du jour, qui ont leurs outils.",
+      parameters: {
+        type: "object",
+        properties: { question: { type: "string", description: "Mots-clés de recherche, 128 caractères au plus." } },
+        required: ["question"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "lire_page",
+      description:
+        "Lit le texte d'une page web dont tu as l'adresse (donnée par la personne ou trouvée avec « recherche »).",
+      parameters: {
+        type: "object",
+        properties: { adresse: { type: "string", description: "Adresse complète, en https://…" } },
+        required: ["adresse"],
       },
     },
   },
@@ -431,7 +464,7 @@ async function news(input: { sujet?: unknown }): Promise<string> {
 }
 
 // Exécute un outil demandé par le modèle ; une panne devient un message d'erreur pour Michel.
-async function runTool(call: AppelOutil): Promise<Message> {
+async function runTool(call: AppelOutil, rechercheAutorisee: () => Promise<boolean>): Promise<Message> {
   let input: Record<string, unknown> = {};
   try {
     input = JSON.parse(call.function.arguments || "{}");
@@ -440,11 +473,23 @@ async function runTool(call: AppelOutil): Promise<Message> {
   }
   const name = call.function.name;
   try {
+    const internet = name === "recherche" || name === "lire_page";
+    if (internet && !(await rechercheAutorisee())) {
+      return {
+        role: "tool",
+        tool_call_id: call.id,
+        content: "Plus de recherches possibles pour aujourd'hui : réponds avec ce que tu sais, sans prétendre avoir cherché.",
+      };
+    }
     const content = name === "meteo"
       ? await weather(input)
       : name === "actualites"
         ? await news(input)
-        : `Outil inconnu : ${name}.`;
+        : name === "recherche"
+          ? await chercher(input.question)
+          : name === "lire_page"
+            ? await lire(input.adresse)
+            : `Outil inconnu : ${name}.`;
     return { role: "tool", tool_call_id: call.id, content };
   } catch (e) {
     console.error(`outil ${name}`, e);
@@ -626,12 +671,27 @@ Deno.serve(async (req) => {
     year: "numeric",
   });
   // Interrupteur des outils dans app_config (tools_enabled = false pour les couper).
-  const tools = config.tools_enabled === "false" ? undefined : TOOLS;
+  const rechercheOuverte = !guest && config.tools_enabled !== "false" && config.recherche_active === "true";
+  const tools = config.tools_enabled === "false" ? undefined : rechercheOuverte ? [...TOOLS, ...SEARCH_TOOLS] : TOOLS;
+  // Une recherche ou une lecture de page = un point du quota du jour (inscrit ou abonné).
+  const rechercheAutorisee = async () => {
+    const { data, error } = await admin.rpc("consume_recherche", {
+      p_user: userId,
+      p_day_limit: Number(plus ? config.recherche_jour_plus ?? 30 : config.recherche_jour_member ?? 5),
+      p_global_limit: Number(config.recherche_jour_global ?? 500),
+    });
+    if (error) console.error("recherche: quota", error);
+    return !error && data === "ok";
+  };
   const sansOutils = "Tu n'as pas accès à internet ni à la météo en direct.";
   const outils = tools
     ? "Tu as deux outils : « meteo » pour le temps qu'il fait et « actualites » pour les nouvelles fraîches. " +
       "Sers-t'en dès que la question le demande au lieu d'inventer, puis donne ton avis de Gersois sur ce que " +
-      "tu trouves, sans lister de liens. Pour le reste, tu n'as pas internet."
+      "tu trouves, sans lister de liens. " +
+      (rechercheOuverte
+        ? "Tu as aussi « recherche » (internet) et « lire_page » : sers-t'en pour un fait précis ou récent que " +
+          "tu ne connais pas, au lieu d'inventer, et dis d'où vient l'info (le nom du site) sans coller d'adresse."
+        : "Pour le reste, tu n'as pas internet.")
     : sansOutils;
   const context = [
     `Nous sommes le ${today}.`,
@@ -753,7 +813,7 @@ Deno.serve(async (req) => {
 
           // Michel consulte ses outils, puis reprend la parole avec les résultats.
           usedTools = true;
-          const results = await Promise.all(rep.outils.map(runTool));
+          const results = await Promise.all(rep.outils.map((appel) => runTool(appel, rechercheAutorisee)));
           convo.push(
             {
               role: "assistant",

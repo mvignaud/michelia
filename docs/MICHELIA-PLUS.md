@@ -243,6 +243,10 @@ Sur le site seulement (les applis suivent les prix d'Apple et de Google). Migrat
 - Limites du gros modèle : `sonnet_jour_plus` (15 par abonné et par jour), `sonnet_heure_plus` (5 par heure), `sonnet_jour_global` (300 par jour pour tous). Compteur `consume_sonnet` (colonnes `sonnet_messages`). Au-delà, Michel répond avec `deepseek-flash` sans rien dire ; un réglage à 0 coupe la limite correspondante pour de bon (tout en Haiku).
 
 
+## Recherche internet (10/11/2026)
+
+Outils `recherche` et `lire_page` (API Search & Fetch de DeepSeek, 0,75 $ les 1 000 requêtes, même clé). Réservés aux inscrits ; quotas par jour `recherche_jour_member` (5), `recherche_jour_plus` (30), `recherche_jour_global` (500) ; interrupteur `recherche_active`. Compteur `consume_recherche`, colonne `recherches` de `usage_daily`/`usage_global`. Le coût n'est pas encore dans le « Coût IA » du back-office (≈ 0,00075 $ par recherche).
+
 ## DeepSeek (10/11/2026)
 
 Tout Michel passe par DeepSeek (secret `DEEPSEEK_API_KEY`, client `supabase/functions/_shared/deepseek.ts`) : chat, dicton, réponses aux commentaires. Plus aucun appel Anthropic ni xAI. Les colonnes et fonctions `sonnet_*` gardent leur nom mais comptent le modèle pro ; les colonnes `grok_*` ne servent plus (historique). Les photos restent fermées tant que `vision_active` n'est pas `true` dans `app_config`.
