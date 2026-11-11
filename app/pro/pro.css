@@ -21,3 +21,6 @@ pre{background:var(--acc2);padding:12px;border-radius:10px;overflow:auto;font-si
 ul.src{list-style:none;padding:0;margin:0}
 ul.src li{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--bd)}
 .bar{height:8px;background:var(--acc2);border-radius:6px;overflow:hidden}.bar>i{display:block;height:100%;background:var(--acc)}
+
+/* Captcha Turnstile : de l'air autour du cadre */
+#cap,#cap-abo,#cap-sepa{margin:16px 0 18px}
