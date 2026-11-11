@@ -141,7 +141,7 @@
     var f = fact || {};
     var fRaison = el("input", { value: f.raison_sociale || "", maxlength: "200" });
     var fForme = el("input", { value: f.forme || "", maxlength: "60", placeholder: "SAS, SARL, EI…" });
-    var fSiret = el("input", { value: f.siret || "", inputmode: "numeric", maxlength: "17", placeholder: "14 chiffres" });
+    var fSiret = el("input", { value: f.siret || "", inputmode: "numeric", maxlength: "30", placeholder: "14 chiffres en France" });
     var fTva = el("input", { value: f.tva || "", maxlength: "16", placeholder: "FR12345678901 (si vous en avez un)" });
     var fAdr = el("input", { value: f.adresse || "", maxlength: "300" });
     var fCp = el("input", { value: f.code_postal || "", maxlength: "12" });
@@ -155,9 +155,11 @@
       var siret = fSiret.value.replace(/\s/g, "");
       var tva = fTva.value.replace(/[\s.]/g, "").toUpperCase();
       var pays = fPays.value.trim().toUpperCase();
-      if (!siretOk(siret)) { ko(new Error("SIRET invalide (14 chiffres).")); return; }
-      if (tva && !/^[A-Z]{2}[0-9A-Z]{2,12}$/.test(tva)) { ko(new Error("Numéro de TVA invalide.")); return; }
       if (!/^[A-Z]{2}$/.test(pays)) { ko(new Error("Pays : code à deux lettres (FR).")); return; }
+      if (tva && !/^[A-Z]{2}[0-9A-Z]{2,12}$/.test(tva)) { ko(new Error("Numéro de TVA invalide.")); return; }
+      // France : SIRET obligatoire. Ailleurs : identifiant libre et numéro de TVA obligatoire.
+      if (pays === "FR" && !siretOk(siret)) { ko(new Error("SIRET invalide (14 chiffres).")); return; }
+      if (pays !== "FR" && (!tva || siret.length > 30)) { ko(new Error("Hors France : numéro de TVA obligatoire (identifiant d'entreprise facultatif).")); return; }
       lancer(bf, async function () {
         var r = await sb.from("pro_facturation").upsert({
           client_id: client.id, raison_sociale: fRaison.value.trim(), forme: fForme.value.trim(), siret: siret, tva: tva,
@@ -174,7 +176,7 @@
     app.appendChild(el("div", { class: "card" }, [
       el("h3", { text: "Facturation (professionnels)" }),
       el("p", { class: "mut", text: "Ces informations figureront sur vos factures. Elles sont obligatoires pour souscrire l'abonnement." }),
-      champ("Raison sociale", fRaison), champ("Forme juridique", fForme), champ("SIRET", fSiret), champ("N° de TVA intracommunautaire", fTva),
+      champ("Raison sociale", fRaison), champ("Forme juridique", fForme), champ("SIRET (France) ou identifiant d'entreprise", fSiret), champ("N° de TVA intracommunautaire", fTva),
       champ("Adresse", fAdr), champ("Code postal", fCp), champ("Ville", fVille), champ("Pays (code à 2 lettres)", fPays), champ("E-mail de facturation", fMail),
       el("label", { style: "font-weight:400;display:flex;gap:8px;align-items:flex-start" }, [fCgv,
         el("span", {}, ["J'accepte les ", el("a", { href: "/cgv", target: "_blank", rel: "noopener", text: "conditions générales de vente Michel Pro" }), " (version " + CGV_VERSION + "), dont l'accord de sous-traitance des données."])]),
