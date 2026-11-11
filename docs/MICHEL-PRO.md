@@ -26,3 +26,12 @@ Le script du client ouvre un cadre vers `pro.michel.beer/chat`. Le navigateur en
 
 ## Pas encore
 Abonnement 5 € et recharges, PDF/Word, plugin WordPress, canaux (Messenger, WhatsApp), appli mobile pro.
+
+## Abonnement (étape 2, carte)
+
+Le moteur d'abonnement de MichelIA+ sert aussi Michel Pro (`abonnements.produit = 'michel_pro'`, `pro_client_id`).
+- Prix : `app_config.michel_pro_prix` (`{"mois": 600}` = 6,00 € TTC, soit 5 € HT). Ouverture : `pro_paiement_actif` (sinon, seulement les essais Stancer de test et les admins).
+- Souscription : fonction `michelia-plus`, action `pro_souscrire` (client + carte + captcha). Elle exige les informations de facturation remplies et les CGV en vigueur acceptées. Résiliation : `pro_resilier`.
+- Renouvellements : Michel prélève lui-même la carte enregistrée (cron `michelia-plus-echeances`, comme MichelIA+ avant E-KO).
+- Messages : `pro_abonnement_requis = 'true'` réserve les 1000 messages inclus aux clients dont l'abonnement est actif (`pro_abonnement_actif`).
+- Pas encore : factures E-KO B2B (tiers ENTREPRISE, TVA et autoliquidation gérées par E-KO), SEPA, recharges de messages.

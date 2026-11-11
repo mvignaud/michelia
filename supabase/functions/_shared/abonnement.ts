@@ -41,6 +41,17 @@ export async function prixDe(formule: Formule): Promise<number | null> {
   }
 }
 
+// Michel Pro : prix mensuel TTC en centimes (app_config michel_pro_prix, {"mois": 600} = 5 € HT).
+export async function prixPro(): Promise<number | null> {
+  const { data } = await admin.from("app_config").select("value").eq("key", "michel_pro_prix").maybeSingle();
+  try {
+    const prix = Number(JSON.parse(data?.value ?? "{}")?.mois);
+    return Number.isInteger(prix) && prix > 0 ? prix : null;
+  } catch {
+    return null;
+  }
+}
+
 // Code promo (table codes_promo) : prix_cents est le prix remisé tant que dure la remise,
 // prix_plein_cents le prix normal (vidé quand la remise s'arrête). Une fois payées les remise_periodes
 // échéances remisées, le prix normal revient (écrit une seule fois, conditionné au prix lu).
@@ -71,7 +82,8 @@ export function finDePeriode(debut: Date, formule: Formule, jourAncre = debut.ge
   return fin;
 }
 
-export const libelle = (formule: Formule) => (formule === "mois" ? "MichelIA+ au mois" : "MichelIA+ à l'année");
+export const libelle = (formule: Formule, produit = "michelia_plus") =>
+  produit === "michel_pro" ? "Michel Pro au mois" : formule === "mois" ? "MichelIA+ au mois" : "MichelIA+ à l'année";
 
 // Un message d'erreur de Stancer pour les journaux, sans aucune suite de chiffres (au cas où).
 // deno-lint-ignore no-explicit-any
@@ -493,9 +505,9 @@ export async function reprendrePremiersSepa(limite: number): Promise<void> {
   }
 }
 
-export async function menageEnAttente(ageMs: number, userId?: string): Promise<void> {
+export async function menageEnAttente(ageMs: number, userId?: string, produit = "michelia_plus"): Promise<void> {
   // Un mandat SEPA déjà posé (signature faite, premier prélèvement en route) n'est jamais effacé ici.
-  let q = admin.from("abonnements").select("id").eq("produit", "michelia_plus").eq("source", "web").eq("statut", "en_attente").is("stancer_sepa", null)
+  let q = admin.from("abonnements").select("id").eq("produit", produit).eq("source", "web").eq("statut", "en_attente").is("stancer_sepa", null)
     .lt("created_at", new Date(Date.now() - ageMs).toISOString()).limit(100);
   if (userId) q = q.eq("user_id", userId);
   const { data: vieux } = await q;

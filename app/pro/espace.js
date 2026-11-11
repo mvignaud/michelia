@@ -103,11 +103,25 @@
     return d;
   }
 
+  // Appel de la fonction de paiement (michelia-plus, partagée avec MichelIA+) au nom de la personne connectée.
+  async function payer(corps) {
+    var s = (await sb.auth.getSession()).data.session;
+    var r = await fetch(cfg.supabaseUrl + "/functions/v1/michelia-plus", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", apikey: cfg.supabaseAnonKey, Authorization: "Bearer " + s.access_token },
+      body: JSON.stringify(corps),
+    });
+    var d = await r.json().catch(function () { return {}; });
+    if (!r.ok) throw new Error(d.error || "Erreur " + r.status);
+    return d;
+  }
+
   async function tableau(user) {
     vider();
     var src = (await sb.from("pro_sources").select("id,type,titre,url").eq("client_id", client.id).order("created_at")).data || [];
     var fact = (await sb.from("pro_facturation").select("*").eq("client_id", client.id).maybeSingle()).data;
     var cgvOk = ((await sb.from("pro_acceptations").select("id").eq("client_id", client.id).eq("version", CGV_VERSION).limit(1)).data || []).length > 0;
+    var abo = (await sb.rpc("mon_abonnement_pro", { p_client: client.id })).data;
     var msg = el("p", { class: "mut", "aria-live": "polite" });
     function ok(t) { msg.className = "ok"; msg.textContent = t; }
     function ko(e) { msg.className = "err"; msg.textContent = e.message || String(e); }
@@ -183,6 +197,69 @@
       el("p", { class: fact && cgvOk ? "ok" : "mut", text: fact && cgvOk ? "Facturation complète et CGV acceptées." : "À compléter avant de souscrire." }),
       el("div", { class: "row" }, [bf]),
     ]));
+
+    // Abonnement (carte bancaire ; 5 € HT par mois, 6,00 € TTC)
+    var cadre = el("div", { class: "card" }, [el("h3", { text: "Abonnement Michel Pro" })]);
+    if (abo) {
+      var fin = abo.fin_periode ? new Date(abo.fin_periode).toLocaleDateString("fr-FR") : "";
+      cadre.appendChild(el("p", { class: "ok", text: abo.statut === "resilie"
+        ? "Abonnement résilié : vos messages restent disponibles jusqu'au " + fin + "."
+        : "Abonnement actif" + (abo.derniers_chiffres ? " (carte se terminant par " + abo.derniers_chiffres + ")" : "") + ". Prochain prélèvement le " + fin + "." }));
+      if (abo.statut === "impaye") cadre.appendChild(el("p", { class: "err", text: "Le dernier prélèvement a échoué : Michel réessaie dans quelques jours." }));
+      if (abo.statut !== "resilie") {
+        var bres = el("button", { class: "sec", text: "Résilier" });
+        bres.onclick = function () {
+          if (!confirm("Résilier l'abonnement ? Il court jusqu'à la fin de la période payée.")) return;
+          lancer(bres, function () { return payer({ pro_resilier: client.id }); });
+        };
+        cadre.appendChild(el("div", { class: "row" }, [bres]));
+      }
+    } else if (!(fact && cgvOk)) {
+      cadre.appendChild(el("p", { class: "mut", text: "Remplissez d'abord la facturation et acceptez les CGV (carte ci-dessus) pour pouvoir souscrire." }));
+    } else {
+      var cNum = el("input", { inputmode: "numeric", autocomplete: "cc-number", maxlength: "23", placeholder: "Numéro de carte" });
+      var cMois = el("input", { inputmode: "numeric", autocomplete: "cc-exp-month", maxlength: "2", placeholder: "MM", style: "max-width:70px" });
+      var cAnnee = el("input", { inputmode: "numeric", autocomplete: "cc-exp-year", maxlength: "4", placeholder: "AA", style: "max-width:80px" });
+      var cCvc = el("input", { inputmode: "numeric", autocomplete: "cc-csc", maxlength: "4", placeholder: "CVC", style: "max-width:80px" });
+      var zoneCarte = el("div", { id: "cap-abo" });
+      var cadreBanque = el("div");
+      var bsub = el("button", { text: "S'abonner : 6,00 € TTC par mois" });
+      bsub.onclick = function () {
+        bsub.disabled = true; msg.className = "mut"; msg.textContent = "Un instant…";
+        payer({ pro_souscrire: client.id, captcha: jetonCaptcha || undefined,
+          carte: { numero: cNum.value, mois: cMois.value, annee: cAnnee.value, cvc: cCvc.value } })
+          .then(function (d) {
+            cNum.value = ""; cCvc.value = "";
+            if (d.etat === "paye") return tableau(user);
+            if (d.etat === "refuse") { msg.className = "err"; msg.textContent = "La carte n'est pas passée. Vérifiez-la ou essayez-en une autre."; bsub.disabled = false; return; }
+            if (d.etat === "authentification" && /^https:\/\//.test(d.url)) {
+              msg.textContent = "Validez le paiement auprès de votre banque…";
+              var cadreFrame = el("iframe", { src: d.url, style: "width:100%;height:480px;border:1px solid #ccc;border-radius:8px", title: "Validation bancaire" });
+              cadreBanque.appendChild(cadreFrame);
+              var essais = 0;
+              (function relire() {
+                payer({ confirmer: d.paiement }).then(function (r) {
+                  if (r.etat === "paye") return tableau(user);
+                  if (r.etat === "refuse") { msg.className = "err"; msg.textContent = "La banque n'a pas validé le paiement."; cadreBanque.textContent = ""; bsub.disabled = false; return; }
+                  if (++essais < 60) setTimeout(relire, 4000);
+                  else { msg.textContent = "La banque n'a pas encore répondu. Rechargez la page dans un moment."; }
+                }).catch(function () { if (++essais < 60) setTimeout(relire, 4000); });
+              })();
+              return;
+            }
+            msg.textContent = "Paiement en cours de confirmation, rechargez la page dans un instant."; 
+          })
+          .catch(function (e) { ko(e); bsub.disabled = false; });
+      };
+      cadre.appendChild(el("p", { class: "mut", text: "5 € HT par mois (6,00 € TTC), 1000 messages inclus, résiliable à tout moment. Paiement par carte, validé par votre banque (3D Secure)." }));
+      cadre.appendChild(champ("Carte bancaire", cNum));
+      cadre.appendChild(el("div", { class: "row" }, [cMois, cAnnee, cCvc]));
+      cadre.appendChild(zoneCarte);
+      cadre.appendChild(el("div", { class: "row" }, [bsub]));
+      cadre.appendChild(cadreBanque);
+      captcha(zoneCarte);
+    }
+    app.appendChild(cadre);
 
     // Réglages
     var nom = el("input", { value: client.nom, maxlength: "120" });

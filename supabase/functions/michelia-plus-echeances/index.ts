@@ -29,7 +29,7 @@ Deno.serve(async (req) => {
 
   // Résiliés arrivés au bout de la période payée : terminé.
   await admin.from("abonnements").update({ statut: "expire", updated_at: maintenant })
-    .eq("produit", "michelia_plus").eq("source", "web").eq("statut", "resilie").lte("fin_periode", maintenant);
+    .eq("source", "web").eq("statut", "resilie").lte("fin_periode", maintenant);
   // Souscriptions jamais payées : on fait le ménage au bout d'une demi-heure ; une page de prélèvement
   // SEPA jamais signée, au bout d'un jour.
   await abandonnerSepa(86_400_000);
@@ -54,8 +54,8 @@ Deno.serve(async (req) => {
   // Échéances dues : carte enregistrée ou mandat signé, période finie, pas d'essai prévu plus tard.
   const { data: dus, error } = await admin
     .from("abonnements")
-    .select("id, formule, moyen, prix_cents, prix_plein_cents, remise_periodes, fin_periode, stancer_carte, stancer_sepa, stancer_client, prochain_essai, echecs, essai")
-    .eq("produit", "michelia_plus").eq("source", "web")
+    .select("id, produit, formule, moyen, prix_cents, prix_plein_cents, remise_periodes, fin_periode, stancer_carte, stancer_sepa, stancer_client, prochain_essai, echecs, essai")
+    .in("produit", ["michelia_plus", "michel_pro"]).eq("source", "web")
     // Carte ou mandat ; ou offert pour de bon par un code promo à 100 % (ni l'un ni l'autre, 0 €).
     .or("moyen.in.(carte,sepa),prix_cents.eq.0")
     .in("statut", ["actif", "impaye"])
@@ -126,7 +126,7 @@ Deno.serve(async (req) => {
     const res = await stancer("POST", "/v1/checkout/", {
       amount: prix,
       currency: "eur",
-      description: libelle(a.formule as Formule),
+      description: libelle(a.formule as Formule, a.produit),
       unique_id: uniqueId,
       ...(numeroRecu ? { order_id: numeroRecu } : {}),
       ...(a.stancer_client ? { customer: a.stancer_client } : {}),
