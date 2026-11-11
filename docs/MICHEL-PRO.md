@@ -19,5 +19,10 @@ Le script du client ouvre un cadre vers `pro.michel.beer/chat`. Le navigateur en
 4. Turnstile : ajouter l'hôte `pro.michel.beer` à la clé de site. Supabase Auth : ajouter `https://pro.michel.beer` aux URL de redirection.
 5. Secret facultatif `PRO_FRAME_HOST` (défaut `pro.michel.beer`).
 
+## Facturation B2B (PR 4a)
+- Migration `20261111180000_michel_pro_facturation.sql` : `pro_facturation` (raison sociale, SIRET, TVA, adresse, e-mail), `pro_acceptations` (journal des CGV acceptées, jamais modifié).
+- `app/pro/cgv.html` : CGV Pro (brouillon à faire relire par un juriste ou le comptable avant promotion). Version courante `2026-11-11`, à changer dans `espace.js` (`CGV_VERSION`) quand le texte change.
+- Prix 5 € HT ; TVA 20 % sauf autoliquidation (UE, numéro valide, vérification VIES prévue en 4b).
+
 ## Pas encore
 Abonnement 5 € et recharges, PDF/Word, plugin WordPress, canaux (Messenger, WhatsApp), appli mobile pro.

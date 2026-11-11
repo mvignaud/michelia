@@ -5,6 +5,19 @@
   if (!cfg) { app.textContent = "Service indisponible."; return; }
   var sb = supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
   var client = null;
+  var CGV_VERSION = "2026-11-11";
+  // SIRET : 14 chiffres, clé de Luhn (La Poste, 356 000 000 xxxxx, suit une autre règle).
+  function siretOk(v) {
+    if (!/^[0-9]{14}$/.test(v)) return false;
+    if (v.indexOf("356000000") === 0) return true;
+    var somme = 0;
+    for (var i = 0; i < 14; i++) {
+      var n = parseInt(v[13 - i], 10);
+      if (i % 2 === 1) { n *= 2; if (n > 9) n -= 9; }
+      somme += n;
+    }
+    return somme % 10 === 0;
+  }
 
   function el(tag, attrs, kids) {
     var e = document.createElement(tag);
@@ -93,6 +106,8 @@
   async function tableau(user) {
     vider();
     var src = (await sb.from("pro_sources").select("id,type,titre,url").eq("client_id", client.id).order("created_at")).data || [];
+    var fact = (await sb.from("pro_facturation").select("*").eq("client_id", client.id).maybeSingle()).data;
+    var cgvOk = ((await sb.from("pro_acceptations").select("id").eq("client_id", client.id).eq("version", CGV_VERSION).limit(1)).data || []).length > 0;
     var msg = el("p", { class: "mut", "aria-live": "polite" });
     function ok(t) { msg.className = "ok"; msg.textContent = t; }
     function ko(e) { msg.className = "err"; msg.textContent = e.message || String(e); }
@@ -120,6 +135,51 @@
       el("p", { class: "mut", text: "Avant la balise </body> (ou dans la zone « code personnalisé » de WordPress, Wix, Shopify, Prestashop)." }),
       el("pre", { text: code }),
       el("div", { class: "row" }, [el("button", { class: "sec", text: "Copier", onclick: function () { navigator.clipboard && navigator.clipboard.writeText(code).then(function () { ok("Copié."); }); } })]),
+    ]));
+
+    // Facturation (B2B) et CGV
+    var f = fact || {};
+    var fRaison = el("input", { value: f.raison_sociale || "", maxlength: "200" });
+    var fForme = el("input", { value: f.forme || "", maxlength: "60", placeholder: "SAS, SARL, EI…" });
+    var fSiret = el("input", { value: f.siret || "", inputmode: "numeric", maxlength: "17", placeholder: "14 chiffres" });
+    var fTva = el("input", { value: f.tva || "", maxlength: "16", placeholder: "FR12345678901 (si vous en avez un)" });
+    var fAdr = el("input", { value: f.adresse || "", maxlength: "300" });
+    var fCp = el("input", { value: f.code_postal || "", maxlength: "12" });
+    var fVille = el("input", { value: f.ville || "", maxlength: "120" });
+    var fPays = el("input", { value: f.pays || "FR", maxlength: "2", placeholder: "FR" });
+    var fMail = el("input", { type: "email", value: f.email_facturation || "", maxlength: "254" });
+    var fCgv = el("input", { type: "checkbox" });
+    if (cgvOk) fCgv.checked = true;
+    var bf = el("button", { text: "Enregistrer la facturation" });
+    bf.onclick = function () {
+      var siret = fSiret.value.replace(/\s/g, "");
+      var tva = fTva.value.replace(/[\s.]/g, "").toUpperCase();
+      var pays = fPays.value.trim().toUpperCase();
+      if (!siretOk(siret)) { ko(new Error("SIRET invalide (14 chiffres).")); return; }
+      if (tva && !/^[A-Z]{2}[0-9A-Z]{2,12}$/.test(tva)) { ko(new Error("Numéro de TVA invalide.")); return; }
+      if (!/^[A-Z]{2}$/.test(pays)) { ko(new Error("Pays : code à deux lettres (FR).")); return; }
+      lancer(bf, async function () {
+        var r = await sb.from("pro_facturation").upsert({
+          client_id: client.id, raison_sociale: fRaison.value.trim(), forme: fForme.value.trim(), siret: siret, tva: tva,
+          adresse: fAdr.value.trim(), code_postal: fCp.value.trim(), ville: fVille.value.trim(), pays: pays,
+          email_facturation: fMail.value.trim(), maj: new Date().toISOString(),
+        });
+        if (r.error) throw r.error;
+        if (fCgv.checked && !cgvOk) {
+          var a = await sb.from("pro_acceptations").insert({ client_id: client.id, user_id: user.id, version: CGV_VERSION });
+          if (a.error) throw a.error;
+        }
+      });
+    };
+    app.appendChild(el("div", { class: "card" }, [
+      el("h3", { text: "Facturation (professionnels)" }),
+      el("p", { class: "mut", text: "Ces informations figureront sur vos factures. Elles sont obligatoires pour souscrire l'abonnement." }),
+      champ("Raison sociale", fRaison), champ("Forme juridique", fForme), champ("SIRET", fSiret), champ("N° de TVA intracommunautaire", fTva),
+      champ("Adresse", fAdr), champ("Code postal", fCp), champ("Ville", fVille), champ("Pays (code à 2 lettres)", fPays), champ("E-mail de facturation", fMail),
+      el("label", { style: "font-weight:400;display:flex;gap:8px;align-items:flex-start" }, [fCgv,
+        el("span", {}, ["J'accepte les ", el("a", { href: "/cgv", target: "_blank", rel: "noopener", text: "conditions générales de vente Michel Pro" }), " (version " + CGV_VERSION + "), dont l'accord de sous-traitance des données."])]),
+      el("p", { class: fact && cgvOk ? "ok" : "mut", text: fact && cgvOk ? "Facturation complète et CGV acceptées." : "À compléter avant de souscrire." }),
+      el("div", { class: "row" }, [bf]),
     ]));
 
     // Réglages
