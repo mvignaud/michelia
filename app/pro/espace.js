@@ -142,10 +142,13 @@
     var abo = (await sb.rpc("mon_abonnement_pro", { p_client: client.id })).data;
     var msg = el("p", { class: "mut", "aria-live": "polite" });
     function ok(t) { msg.className = "ok"; msg.textContent = t; }
-    function ko(e) { msg.className = "err"; msg.textContent = e.message || String(e); }
-    function lancer(bouton, fn) {
-      bouton.disabled = true; msg.className = "mut"; msg.textContent = "En cours…";
-      fn().then(function () { return tableau(user); }).catch(function (e) { ko(e); bouton.disabled = false; });
+    // Le message général est en bas de page : on le ramène à l'écran quand c'est une erreur.
+    function ko(e) { msg.className = "err"; msg.textContent = e.message || String(e); try { msg.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (x) { /* ancien navigateur */ } }
+    // m : message affiché près du bouton (sinon le message général).
+    function lancer(bouton, fn, m) {
+      var cible = m || msg;
+      bouton.disabled = true; cible.className = "mut"; cible.textContent = "En cours…";
+      fn().then(function () { return tableau(user); }).catch(function (e) { cible.className = "err"; cible.textContent = e.message || String(e); bouton.disabled = false; });
     }
 
     app.appendChild(el("h1", { text: client.nom }));
@@ -183,15 +186,22 @@
     var fCgv = el("input", { type: "checkbox" });
     if (cgvOk) fCgv.checked = true;
     var bf = el("button", { text: "Enregistrer la facturation" });
+    var msgF = el("p", { class: "mut", "aria-live": "polite" });
+    function koF(t) { msgF.className = "err"; msgF.textContent = t; }
     bf.onclick = function () {
       var siret = fSiret.value.replace(/\s/g, "");
       var tva = fTva.value.replace(/[\s.]/g, "").toUpperCase();
       var pays = fPays.value.trim().toUpperCase();
-      if (!/^[A-Z]{2}$/.test(pays)) { ko(new Error("Pays : code à deux lettres (FR).")); return; }
-      if (tva && !/^[A-Z]{2}[0-9A-Z]{2,12}$/.test(tva)) { ko(new Error("Numéro de TVA invalide.")); return; }
+      if (fRaison.value.trim().length < 2) { koF("Raison sociale : à renseigner."); return; }
+      if (fAdr.value.trim().length < 3) { koF("Adresse : à renseigner."); return; }
+      if (fCp.value.trim().length < 2) { koF("Code postal : à renseigner."); return; }
+      if (!fVille.value.trim()) { koF("Ville : à renseigner."); return; }
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(fMail.value.trim())) { koF("E-mail de facturation invalide."); return; }
+      if (!/^[A-Z]{2}$/.test(pays)) { koF("Pays : code à deux lettres (FR)."); return; }
+      if (tva && !/^[A-Z]{2}[0-9A-Z]{2,12}$/.test(tva)) { koF("Numéro de TVA invalide."); return; }
       // France : SIRET obligatoire. Ailleurs : identifiant libre et numéro de TVA obligatoire.
-      if (pays === "FR" && !siretOk(siret)) { ko(new Error("SIRET invalide (14 chiffres).")); return; }
-      if (pays !== "FR" && (!tva || siret.length > 30)) { ko(new Error("Hors France : numéro de TVA obligatoire (identifiant d'entreprise facultatif).")); return; }
+      if (pays === "FR" && !siretOk(siret)) { koF("SIRET invalide (14 chiffres)."); return; }
+      if (pays !== "FR" && (!tva || siret.length > 30)) { koF("Hors France : numéro de TVA obligatoire (identifiant d'entreprise facultatif)."); return; }
       lancer(bf, async function () {
         var r = await sb.from("pro_facturation").upsert({
           client_id: client.id, raison_sociale: fRaison.value.trim(), forme: fForme.value.trim(), siret: siret, tva: tva,
@@ -203,7 +213,7 @@
           var a = await sb.from("pro_acceptations").insert({ client_id: client.id, user_id: user.id, version: CGV_VERSION });
           if (a.error) throw a.error;
         }
-      });
+      }, msgF);
     };
     app.appendChild(el("div", { class: "card" }, [
       el("h3", { text: "Facturation (professionnels)" }),
@@ -213,7 +223,7 @@
       el("label", { style: "font-weight:400;display:flex;gap:8px;align-items:flex-start" }, [fCgv,
         el("span", {}, ["J'accepte les ", el("a", { href: "/cgv", target: "_blank", rel: "noopener", text: "conditions générales de vente Michel Pro" }), " (version " + CGV_VERSION + "), dont l'accord de sous-traitance des données."])]),
       el("p", { class: fact && cgvOk ? "ok" : "mut", text: fact && cgvOk ? "Facturation complète et CGV acceptées." : "À compléter avant de souscrire." }),
-      el("div", { class: "row" }, [bf]),
+      el("div", { class: "row" }, [bf]), msgF,
     ]));
 
     // Abonnement (carte bancaire ; 5 € HT par mois, 6,00 € TTC)
