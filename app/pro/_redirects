@@ -1,2 +1,1 @@
-/espace /espace.html 200
-/chat /chat.html 200
+# Pages sert déjà /espace (espace.html) et /chat (chat.html) tout seul : une réécriture vers *.html fait une boucle.
