@@ -5,7 +5,7 @@
 // - Quota mensuel par client + plafond par visiteur et par heure (pro_consommer). Turnstile si TURNSTILE_SECRET_KEY.
 // Déployée sans vérification du JWT (le site du pro n'a pas de compte). Aucun texte de conversation n'est gardé.
 import "../_shared/sentry.ts";
-import { admin } from "../_shared/stancer.ts";
+import { admin } from "../_shared/admin.ts";
 import { claude } from "../_shared/claude.ts";
 import type { Message } from "../_shared/deepseek.ts";
 
