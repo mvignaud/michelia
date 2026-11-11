@@ -24,3 +24,6 @@ ul.src li{display:flex;justify-content:space-between;gap:8px;padding:8px 0;borde
 
 /* Captcha Turnstile : de l'air autour du cadre */
 #cap,#cap-abo,#cap-sepa{margin:16px 0 18px}
+
+/* Cases à cocher : taille normale (le style des champs les étirait sur toute la ligne) */
+input[type=checkbox]{width:auto;flex:none;padding:0;margin:4px 0 0;accent-color:var(--acc)}
