@@ -156,6 +156,29 @@ export async function tiersAbonne(userId: string, nom: string): Promise<string> 
   return String(cree.data.code);
 }
 
+// Un client Michel Pro : une entreprise (ou un professionnel), facturée en B2B. Les champs d'identité et
+// l'adresse sont ceux que le client a saisis ; E-KO déduit de ce tiers la TVA des factures (20 % en France,
+// autoliquidation pour une entreprise de l'UE avec un numéro de TVA valide), donc aucun taux n'est forcé ici.
+// Rend le code du tiers (CU…). Rejouable : la clé suit le client pro.
+export async function tiersPro(p: {
+  clientId: string; nom: string; siret: string; tva: string; adresse: string; codePostal: string; ville: string; pays: string; email: string;
+}): Promise<string> {
+  const siret = p.siret.replace(/\s/g, "");
+  const cree = await eko("POST", "/tiers", {
+    name: p.nom.slice(0, 120),
+    is_customer: true,
+    type_tiers: "ENTREPRISE",
+    assujetti_tva: true,
+    default_currency: "EUR",
+    default_country: p.pays,
+    ...(/^\d{14}$/.test(siret) ? { siret, siren: siret.slice(0, 9) } : {}),
+    ...(p.tva ? { vat_intracom: p.tva } : {}),
+    ...(p.email ? { email: p.email } : {}),
+    address: { street: p.adresse, postal_code: p.codePostal, city: p.ville, country: p.pays },
+  }, `tiers-pro-${p.clientId}`);
+  return String(cree.data.code);
+}
+
 export type MoyenAbonnement =
   | { provider: "stancer_card"; card_id: string; customer_id?: string }
   | { provider: "stancer_sepa"; sepa_id: string };
@@ -165,7 +188,7 @@ export type MoyenAbonnement =
 // Rejouable : la clé suit l'abonnement Michel. Rend le code SUB-… et la première facture.
 // prixRemiseHt : prix hors taxes d'un code promo (remplace celui du plan jusqu'à prixNormalEko).
 export async function souscrireEko(s: {
-  abonnementId: number; tierCode: string; planCode: string; moyen: MoyenAbonnement; prixRemiseHt?: number;
+  abonnementId: number; tierCode: string; planCode: string; moyen: MoyenAbonnement; prixRemiseHt?: number; produit?: string;
 }): Promise<{ code: string; factureId: number | null; factureCode: string | null; cycleId: string | null }> {
   const r = await eko("POST", "/subscriptions", {
     tier_code: s.tierCode,
@@ -175,7 +198,7 @@ export async function souscrireEko(s: {
     payment_method: s.moyen,
     customer_notifications: false,
     dunning_auto_cancel: false,
-    internal_notes: `MichelIA+ abonnement ${s.abonnementId}`,
+    internal_notes: `${s.produit === "michel_pro" ? "Michel Pro" : "MichelIA+"} abonnement ${s.abonnementId}`,
   }, `abonnement-${s.abonnementId}`);
   const premier = r.data?.first_cycle ?? null;
   return {

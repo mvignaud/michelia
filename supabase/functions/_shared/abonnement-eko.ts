@@ -7,7 +7,7 @@
 //   ratée, relances épuisées, résiliation.
 // Tant que michelia_plus_eko_actif ne vaut pas 'true', rien ne part : Michel prélève lui-même, comme avant.
 import { admin, isCardPaymentId } from "./stancer.ts";
-import { changerMoyenEko, coupureProgrammeeEko, EkoError, ekoConfigure, type MoyenAbonnement, premiereFactureEko, prixNormalEko, reglerFacture, remiseEko, reprendreEko, resilierEko, souscrireEko, tiersAbonne } from "./eko.ts";
+import { changerMoyenEko, coupureProgrammeeEko, EkoError, ekoConfigure, type MoyenAbonnement, premiereFactureEko, prixNormalEko, reglerFacture, remiseEko, reprendreEko, resilierEko, souscrireEko, tiersAbonne, tiersPro } from "./eko.ts";
 import { finirRemise, remiseFinie } from "./abonnement.ts";
 
 const MAX_TENTATIVES = 5;
@@ -19,17 +19,33 @@ const jourParis = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Eur
 const messageDe = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, 500);
 const maintenant = () => new Date().toISOString();
 
-async function reglages(): Promise<{ actif: boolean; depuis: string; plans: Record<string, string> }> {
-  const { data } = await admin.from("app_config").select("key, value")
-    .in("key", ["michelia_plus_eko_actif", "michelia_plus_eko_depuis", "michelia_plus_eko_plans"]);
+export type Produit = "michelia_plus" | "michel_pro";
+
+// Réglages E-KO de chaque produit : michelia_plus_eko_* pour MichelIA+, michel_pro_eko_* pour Michel Pro.
+async function reglages(produit: Produit): Promise<{ actif: boolean; depuis: string; plans: Record<string, string> }> {
+  const pre = `${produit}_eko_`;
+  const { data } = await admin.from("app_config").select("key, value").in("key", [`${pre}actif`, `${pre}depuis`, `${pre}plans`]);
   const c = Object.fromEntries((data ?? []).map((r) => [r.key, r.value]));
   let plans: Record<string, string> = {};
   try {
-    plans = JSON.parse(c.michelia_plus_eko_plans ?? "{}");
+    plans = JSON.parse(c[`${pre}plans`] ?? "{}");
   } catch {
     plans = {};
   }
-  return { actif: c.michelia_plus_eko_actif === "true", depuis: c.michelia_plus_eko_depuis || "2999-01-01", plans };
+  return { actif: c[`${pre}actif`] === "true", depuis: c[`${pre}depuis`] || "2999-01-01", plans };
+}
+
+// Le tiers E-KO d'un client Michel Pro : une entreprise, avec la raison sociale, le SIRET, le numéro de TVA
+// et l'adresse de facturation saisis par le client. La TVA des factures (France, autoliquidation) est
+// déterminée par E-KO à partir de ce tiers.
+async function tiersDuClientPro(clientId: string): Promise<string> {
+  const { data: f } = await admin.from("pro_facturation")
+    .select("raison_sociale, siret, tva, adresse, code_postal, ville, pays, email_facturation").eq("client_id", clientId).maybeSingle();
+  if (!f) throw new Error("informations de facturation absentes");
+  return await tiersPro({
+    clientId, nom: f.raison_sociale, siret: f.siret || "", tva: f.tva || "", adresse: f.adresse, codePostal: f.code_postal,
+    ville: f.ville, pays: f.pays, email: f.email_facturation || "",
+  });
 }
 
 async function nomDe(userId: string, email: string | null): Promise<string> {
@@ -65,17 +81,17 @@ async function lierPremiereFacture(echeanceId: number, f: { factureId: number; f
 }
 
 // Le passage horaire : nouveaux abonnements, premiers paiements, résiliations et reprises.
-export async function synchroniserEko(limite: number): Promise<{ crees: number; regles: number; resilies: number; repris: number }> {
+export async function synchroniserEko(limite: number, produit: Produit = "michelia_plus"): Promise<{ crees: number; regles: number; resilies: number; repris: number }> {
   const bilan = { crees: 0, regles: 0, resilies: 0, repris: 0 };
   if (!ekoConfigure()) return bilan;
-  const r = await reglages();
+  const r = await reglages(produit);
   if (!r.actif) return bilan;
 
   // 1. Abonnements du site payés et pas encore dans E-KO : tiers, puis souscription sur la carte ou le
   // mandat, première période facturée tout de suite.
   const { data: nouveaux, error } = await admin.from("abonnements")
-    .select("id, user_id, formule, moyen, statut, email, prix_cents, prix_plein_cents, stancer_carte, stancer_client, stancer_sepa, eko_tiers, eko_tentatives, abonnement_echeances(id, paiement_id, montant_cents, numero_recu, created_at, statut, eko_facture, eko_facture_id, eko_regle_le, eko_cycle)")
-    .eq("produit", "michelia_plus").eq("source", "web").eq("essai", false)
+    .select("id, user_id, pro_client_id, formule, moyen, statut, email, prix_cents, prix_plein_cents, stancer_carte, stancer_client, stancer_sepa, eko_tiers, eko_tentatives, abonnement_echeances(id, paiement_id, montant_cents, numero_recu, created_at, statut, eko_facture, eko_facture_id, eko_regle_le, eko_cycle)")
+    .eq("produit", produit).eq("source", "web").eq("essai", false)
     .is("eko_abonnement", null).is("eko_erreur", null)
     .in("statut", ["actif", "impaye", "resilie"])
     .gte("created_at", r.depuis)
@@ -101,13 +117,15 @@ export async function synchroniserEko(limite: number): Promise<{ crees: number; 
     try {
       let tiers = a.eko_tiers as string | null;
       if (!tiers) {
-        tiers = await tiersAbonne(a.user_id, await nomDe(a.user_id, a.email));
+        tiers = produit === "michel_pro" && a.pro_client_id
+          ? await tiersDuClientPro(a.pro_client_id)
+          : await tiersAbonne(a.user_id, await nomDe(a.user_id, a.email));
         await admin.from("abonnements").update({ eko_tiers: tiers }).eq("id", a.id);
       }
       // Code promo : le premier paiement était remisé, la première facture E-KO doit l'être aussi
       // (prix remisé multiple de 6 centimes : le hors taxes tombe juste au centime, TVA 20 %).
       const remise = a.prix_plein_cents && premier.montant_cents < a.prix_plein_cents ? Math.round(premier.montant_cents / 1.2) / 100 : undefined;
-      const sub = await souscrireEko({ abonnementId: a.id, tierCode: tiers, planCode: plan, moyen, prixRemiseHt: remise });
+      const sub = await souscrireEko({ abonnementId: a.id, tierCode: tiers, planCode: plan, moyen, prixRemiseHt: remise, produit });
       // Le code tout de suite : une reprise ne souscrit jamais deux fois. Pas noté : on recommence au
       // passage suivant, avec la même clé (E-KO rend la même souscription).
       const { data: note, error: noteErr } = await admin.from("abonnements").update({ eko_abonnement: sub.code, eko_tentatives: 0 }).eq("id", a.id).select("id");
@@ -143,7 +161,7 @@ export async function synchroniserEko(limite: number): Promise<{ crees: number; 
   for (let page = 0; page < 50; page++) {
     const { data, error: pageErr } = await admin.from("abonnements")
       .select("id, eko_abonnement, eko_tentatives, abonnement_echeances(id, paiement_id, montant_cents, created_at, statut, eko_facture_id, eko_cycle)")
-      .eq("produit", "michelia_plus").eq("source", "web").not("eko_abonnement", "is", null).is("eko_erreur", null)
+      .eq("produit", produit).eq("source", "web").not("eko_abonnement", "is", null).is("eko_erreur", null)
       .gte("created_at", depuis7j)
       .order("id", { ascending: false })
       .range(page * 200, page * 200 + 199);
@@ -173,7 +191,7 @@ export async function synchroniserEko(limite: number): Promise<{ crees: number; 
   const { data: aRegler } = await admin.from("abonnement_echeances")
     .select("id, abonnement_id, paiement_id, montant_cents, numero_recu, created_at, eko_facture_id, abonnements!inner(eko_tentatives)")
     // Les abonnements bloqués (eko_erreur) sortent de la file : ils n'empêchent pas les suivants de passer.
-    .is("abonnements.eko_erreur", null).eq("abonnements.produit", "michelia_plus")
+    .is("abonnements.eko_erreur", null).eq("abonnements.produit", produit)
     .not("eko_facture_id", "is", null).is("eko_regle_le", null).eq("statut", "paye").like("paiement_id", "paym_%")
     .order("id").limit(limite);
   for (const e of aRegler ?? []) {
@@ -199,7 +217,7 @@ export async function synchroniserEko(limite: number): Promise<{ crees: number; 
   // Toujours tentée, même si l'abonnement porte une erreur de facturation (eko_erreur) : une résiliation
   // ne doit jamais rester bloquée derrière un autre problème. Ratée, elle est retentée à chaque passage.
   const { data: resilies } = await admin.from("abonnements").select("id, statut, eko_abonnement")
-    .eq("produit", "michelia_plus").in("statut", ["resilie", "expire"]).not("eko_abonnement", "is", null).is("eko_resilie_le", null).limit(limite);
+    .eq("produit", produit).in("statut", ["resilie", "expire"]).not("eko_abonnement", "is", null).is("eko_resilie_le", null).limit(limite);
   for (const a of resilies ?? []) {
     try {
       await resilierEko(a.eko_abonnement!, a.statut === "resilie", a.statut === "resilie" ? "Résilié par l'abonné depuis son espace Michel" : "Abonnement terminé chez Michel");
@@ -219,7 +237,7 @@ export async function synchroniserEko(limite: number): Promise<{ crees: number; 
   // 4. Reprises avant la fin de la période : le renouvellement repart chez E-KO.
   // Comme les résiliations : toujours tentée, même avec une erreur de facturation, et retentée à chaque passage.
   const { data: repris } = await admin.from("abonnements").select("id, eko_abonnement")
-    .eq("produit", "michelia_plus").in("statut", ["actif", "impaye"]).not("eko_abonnement", "is", null).not("eko_resilie_le", "is", null).limit(limite);
+    .eq("produit", produit).in("statut", ["actif", "impaye"]).not("eko_abonnement", "is", null).not("eko_resilie_le", "is", null).limit(limite);
   for (const a of repris ?? []) {
     try {
       if (!(await reprendreEko(a.eko_abonnement!))) throw new Error("E-KO prévoit toujours la coupure en fin de période");
@@ -235,7 +253,7 @@ export async function synchroniserEko(limite: number): Promise<{ crees: number; 
   // Retenté à chaque passage ; un changement plus récent, arrivé entre-temps, repart au suivant.
   const { data: changes } = await admin.from("abonnements")
     .select("id, moyen, stancer_carte, stancer_client, stancer_sepa, eko_abonnement, eko_moyen_change_le")
-    .eq("produit", "michelia_plus").in("statut", ["actif", "impaye"]).not("eko_abonnement", "is", null).not("eko_moyen_change_le", "is", null).limit(limite);
+    .eq("produit", produit).in("statut", ["actif", "impaye"]).not("eko_abonnement", "is", null).not("eko_moyen_change_le", "is", null).limit(limite);
   for (const a of changes ?? []) {
     const moyen: MoyenAbonnement | null = a.moyen === "sepa"
       ? (a.stancer_sepa ? { provider: "stancer_sepa", sepa_id: a.stancer_sepa } : null)
@@ -259,7 +277,7 @@ export async function synchroniserEko(limite: number): Promise<{ crees: number; 
   // pour les périodes suivantes, puis Michel aussi. Retenté à chaque passage.
   const { data: remises } = await admin.from("abonnements")
     .select("id, prix_cents, prix_plein_cents, remise_periodes, eko_abonnement")
-    .eq("produit", "michelia_plus").in("statut", ["actif", "impaye", "resilie"]).not("eko_abonnement", "is", null)
+    .eq("produit", produit).in("statut", ["actif", "impaye", "resilie"]).not("eko_abonnement", "is", null)
     .not("prix_plein_cents", "is", null).not("remise_periodes", "is", null).limit(limite * 5);
   for (const a of remises ?? []) {
     try {
