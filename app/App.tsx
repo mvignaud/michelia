@@ -35,6 +35,7 @@ import { cleAppli, loadComptoir } from './src/comptoir';
 import { CookieBanner, type CookieBannerHandle } from './src/CookieBanner';
 import { Doleances } from './src/Doleances';
 import { InstallCard } from './src/InstallCard';
+import { ConsentIA, ecrireConsentementIA, lireConsentementIA } from './src/ConsentIA';
 import { InvitationCard } from './src/InvitationCard';
 import { inviter, LIEN_AVIS, type Invitation, type Moment } from './src/invitations';
 import { NotifyCard } from './src/NotifyCard';
@@ -191,7 +192,23 @@ function Chat() {
   const [doleances, setDoleances] = useState<'idee' | 'bug' | null>(null);
   const listRef = useRef<FlatList<Bubble>>(null);
   const cookiesRef = useRef<CookieBannerHandle>(null);
+  // Applis : accord de la personne avant d'envoyer ses messages à l'IA (Anthropic). Le web a sa page de confidentialité.
+  const [consentIA, setConsentIA] = useState(Platform.OS === 'web');
+  const [consentOuvert, setConsentOuvert] = useState(false);
+  const renvoiConsent = useRef(false);
   const member = isMember(session);
+
+  useEffect(() => {
+    if (Platform.OS !== 'web') lireConsentementIA().then(setConsentIA);
+  }, []);
+
+  useEffect(() => {
+    if (consentIA && renvoiConsent.current) {
+      renvoiConsent.current = false;
+      send();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [consentIA]);
 
   useEffect(() => {
     supabase.auth
@@ -587,6 +604,11 @@ function Chat() {
     const joint = docJoint;
     const penser = reflechir && abonne;
     if ((!text && !image && !joint) || busy) return;
+    if (!consentIA) {
+      renvoiConsent.current = true;
+      setConsentOuvert(true);
+      return;
+    }
 
     const question: Bubble = {
       id: newId(),
@@ -1224,6 +1246,21 @@ function Chat() {
                   </Text>
                 </Text>
               )}
+              {Platform.OS !== 'web' && (
+                <Text style={styles.legalText}>
+                  {' · '}
+                  <Text
+                    style={styles.legalLink}
+                    onPress={() => {
+                      renvoiConsent.current = false;
+                      setConsentOuvert(true);
+                    }}
+                    accessibilityRole="link"
+                  >
+                    Données et IA
+                  </Text>
+                </Text>
+              )}
               {ANALYTICS_ENABLED && (
                 <Text style={styles.legalText}>
                   {' · '}
@@ -1288,6 +1325,27 @@ function Chat() {
         {conversation && <ConversationSheet echanges={conversation} onClose={() => setConversation(null)} />}
         <CaptchaHost />
         <CookieBanner ref={cookiesRef} />
+        {Platform.OS !== 'web' && (
+          <ConsentIA
+            visible={consentOuvert}
+            accorde={consentIA}
+            onAccord={() => {
+              ecrireConsentementIA(true);
+              setConsentIA(true);
+              setConsentOuvert(false);
+            }}
+            onRetrait={() => {
+              ecrireConsentementIA(false);
+              setConsentIA(false);
+              renvoiConsent.current = false;
+              setConsentOuvert(false);
+            }}
+            onFermer={() => {
+              renvoiConsent.current = false;
+              setConsentOuvert(false);
+            }}
+          />
+        )}
       </SafeAreaView>
     </SafeAreaProvider>
   );
