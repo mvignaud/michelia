@@ -99,3 +99,7 @@ verify_jwt = true
 # Appelée par le script collé sur le site d'un professionnel (aucun compte) : la clé de site, le domaine
 # autorisé (Origin), Turnstile et les plafonds par client et par visiteur protègent l'appel.
 verify_jwt = false
+
+[functions.pro-sources]
+# Appelée depuis l'espace pro avec le JWT du professionnel ; le propriétaire de l'espace est revérifié dans la fonction.
+verify_jwt = true
