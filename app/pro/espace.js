@@ -36,9 +36,22 @@
   }
 
   var jetonCaptcha = "";
+  var widgetsCaptcha = [];
+  // Un jeton Turnstile ne sert qu'une fois : après chaque envoi (réussi ou non), on le jette et on relance la vérification.
+  function renouveler() {
+    jetonCaptcha = "";
+    widgetsCaptcha.forEach(function (w) { try { turnstile.reset(w); } catch (e) { /* widget disparu */ } });
+  }
   function captcha(zone) {
     if (!cfg.turnstileSiteKey) return;
-    var rendre = function () { turnstile.render(zone, { sitekey: cfg.turnstileSiteKey, callback: function (t) { jetonCaptcha = t; } }); };
+    var rendre = function () {
+      widgetsCaptcha.push(turnstile.render(zone, {
+        sitekey: cfg.turnstileSiteKey,
+        callback: function (t) { jetonCaptcha = t; },
+        "expired-callback": function () { jetonCaptcha = ""; },
+        "error-callback": function () { jetonCaptcha = ""; },
+      }));
+    };
     if (window.turnstile) return rendre();
     var s = document.createElement("script");
     s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
@@ -53,11 +66,13 @@
     var mdp = el("input", { type: "password", autocomplete: "current-password", minlength: "8", required: "" });
     var zone = el("div", { id: "cap" });
     function envoyer(creer) {
+      if (cfg.turnstileSiteKey && !jetonCaptcha) { msg.className = "mut"; msg.textContent = "Vérification anti-robot en cours, réessayez dans un instant."; return; }
       msg.className = "mut"; msg.textContent = "Un instant…";
       var opts = jetonCaptcha ? { captchaToken: jetonCaptcha } : {};
       var p = creer ? sb.auth.signUp({ email: mail.value, password: mdp.value, options: opts })
                     : sb.auth.signInWithPassword({ email: mail.value, password: mdp.value, options: opts });
       p.then(function (r) {
+        renouveler();
         if (r.error) { msg.className = "err"; msg.textContent = r.error.message; return; }
         if (!r.data.session) { msg.textContent = "Vérifiez votre boîte mail pour confirmer votre adresse, puis connectez-vous."; return; }
         demarrer();
@@ -113,6 +128,7 @@
       headers: { "Content-Type": "application/json", apikey: cfg.supabaseAnonKey, Authorization: "Bearer " + s.access_token },
       body: JSON.stringify(corps),
     });
+    if (corps && corps.captcha) renouveler();
     var d = await r.json().catch(function () { return {}; });
     if (!r.ok) throw new Error(d.error || "Erreur " + r.status);
     return d;
