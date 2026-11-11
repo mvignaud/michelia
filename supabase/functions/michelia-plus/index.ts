@@ -123,12 +123,14 @@ async function souscrirePro(req: Request, qui: Membre, body: any, origin: string
   const { data: client } = await admin.from("pro_clients").select("id, nom").eq("id", body.pro_souscrire).eq("owner", qui.id).maybeSingle();
   if (!client) return reply(404, { error: "Client pro inconnu" }, origin);
   const [{ data: facturation }, version] = await Promise.all([
-    admin.from("pro_facturation").select("raison_sociale").eq("client_id", client.id).maybeSingle(),
+    admin.from("pro_facturation").select("raison_sociale, pays").eq("client_id", client.id).maybeSingle(),
     config("pro_cgv_version"),
   ]);
   if (!facturation) return reply(409, { error: "Informations de facturation à remplir d'abord", raison: "facturation" }, origin);
   const { data: accepte } = await admin.from("pro_acceptations").select("id").eq("client_id", client.id).eq("version", version ?? "").limit(1);
   if (!accepte?.length) return reply(409, { error: "Conditions générales à accepter d'abord", raison: "cgv" }, origin);
+  // Le prix est TTC avec 20 % de TVA : les entreprises hors de France (autoliquidation) viendront plus tard.
+  if (facturation.pays !== "FR") return reply(409, { error: "L'abonnement est ouvert aux entreprises établies en France pour l'instant", raison: "pays" }, origin);
   return souscrire(req, qui, "mois", body, origin, { id: client.id, nom: facturation.raison_sociale || client.nom });
 }
 
