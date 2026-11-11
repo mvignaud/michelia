@@ -21,7 +21,7 @@
 // Mêmes garde-fous que le comptoir : Turnstile à chaque carte et plafonds d'essais (comptoir_reserver).
 import "../_shared/sentry.ts";
 import { admin, cleanCard, isCardPaymentId, isPaymentIntentId, stancer, stancerConfigured, stancerCustomer, stancerTest } from "../_shared/stancer.ts";
-import { abandonnerSepa, AUTH_FAILED, confirmerEcheance, confirmerSepa, echecSur, echeanceOfferte, FAILED, finDePeriode, type Formule, isSepaId, libelle, menageEnAttente, MONTANT_VERIF, premierPrelevementSepa, prixDe, safeError } from "../_shared/abonnement.ts";
+import { abandonnerSepa, AUTH_FAILED, confirmerEcheance, confirmerSepa, echecSur, echeanceOfferte, FAILED, finDePeriode, type Formule, isSepaId, libelle, menageEnAttente, MONTANT_VERIF, premierPrelevementSepa, prixDe, prixPro, safeError } from "../_shared/abonnement.ts";
 import { CREANCIER, envoyerCourrier, mandatSigne } from "../_shared/courriers.ts";
 import { base64, cleanIban, cleanMobile, cleanTitulaire, empreinte, envoyerSms, masquerTelephone, memeEmpreinte, nouveauCode, nouvelleRum, pdfMandat, smsConfigure } from "../_shared/mandat.ts";
 import { corsHeaders, origineRefusee } from "../_shared/cors.ts";
@@ -81,7 +81,11 @@ Deno.serve(async (req) => {
 
   // Résilier marche toujours, même si l'abonnement a été refermé entre-temps.
   if (body?.resilier === true) return resilier(qui, origin);
+  if (typeof body?.pro_resilier === "string") return resilierPro(qui, body.pro_resilier, origin);
   if (body?.reprendre === true) return reprendre(qui, body, origin);
+
+  // Michel Pro : souscription par carte du propriétaire du client pro (ouverture : app_config pro_paiement_actif).
+  if (typeof body?.pro_souscrire === "string") return souscrirePro(req, qui, body, origin);
 
   // Fermé : seuls passent les essais avec une clé de test Stancer (aucun argent réel), et les
   // administrateurs de Michel, pour un vrai essai avant l'ouverture (page /la-cotisation?essai=1).
@@ -107,6 +111,36 @@ Deno.serve(async (req) => {
   return reply(400, { error: "Demande inconnue" }, origin);
 });
 
+// Michel Pro : le client est bien à cette personne, ses informations de facturation sont remplies et les
+// CGV en vigueur sont acceptées ; sinon rien n'est demandé à la banque.
+// deno-lint-ignore no-explicit-any
+async function souscrirePro(req: Request, qui: Membre, body: any, origin: string | null): Promise<Response> {
+  if (!stancerConfigured()) return reply(500, { error: "Paiement non configuré" }, origin);
+  if ((await config("pro_paiement_actif")) !== "true" && !stancerTest() && !(await estAdmin(qui.id))) {
+    return reply(403, { error: "L'abonnement Michel Pro n'est pas encore ouvert" }, origin);
+  }
+  const { data: client } = await admin.from("pro_clients").select("id, nom").eq("id", body.pro_souscrire).eq("owner", qui.id).maybeSingle();
+  if (!client) return reply(404, { error: "Client pro inconnu" }, origin);
+  const [{ data: facturation }, version] = await Promise.all([
+    admin.from("pro_facturation").select("raison_sociale").eq("client_id", client.id).maybeSingle(),
+    config("pro_cgv_version"),
+  ]);
+  if (!facturation) return reply(409, { error: "Informations de facturation à remplir d'abord", raison: "facturation" }, origin);
+  const { data: accepte } = await admin.from("pro_acceptations").select("id").eq("client_id", client.id).eq("version", version ?? "").limit(1);
+  if (!accepte?.length) return reply(409, { error: "Conditions générales à accepter d'abord", raison: "cgv" }, origin);
+  return souscrire(req, qui, "mois", body, origin, { id: client.id, nom: facturation.raison_sociale || client.nom });
+}
+
+// Résilier Michel Pro : le droit court jusqu'à la fin de la période payée.
+async function resilierPro(qui: Membre, clientId: string, origin: string | null): Promise<Response> {
+  const { data } = await admin.from("abonnements")
+    .update({ statut: "resilie", resilie_le: new Date().toISOString(), prochain_essai: null, updated_at: new Date().toISOString() })
+    .eq("user_id", qui.id).eq("produit", "michel_pro").eq("pro_client_id", clientId).eq("source", "web").in("statut", ["actif", "impaye"])
+    .select("fin_periode");
+  if (!data?.length) return reply(404, { error: "Pas d'abonnement à résilier" }, origin);
+  return reply(200, { etat: "resilie", fin_periode: data[0].fin_periode }, origin);
+}
+
 // L'échéance (paiement paym_… ou, pour un premier prélèvement SEPA, payment intent pi_…) appartient-elle
 // bien à ce compte ?
 async function echeanceDe(paiementId: string, userId: string): Promise<boolean> {
@@ -120,18 +154,14 @@ async function echeanceDe(paiementId: string, userId: string): Promise<boolean> 
 }
 
 // deno-lint-ignore no-explicit-any
-async function souscrire(req: Request, qui: Membre, formule: Formule, body: any, origin: string | null): Promise<Response> {
+async function souscrire(req: Request, qui: Membre, formule: Formule, body: any, origin: string | null, pro?: { id: string; nom: string }): Promise<Response> {
   const carte = cleanCard(body?.carte);
   if (!carte) return reply(400, { error: "Carte invalide" }, origin);
-  const { data: vivant } = await admin
-    .from("abonnements")
-    .select("id")
-    .eq("user_id", qui.id).eq("produit", "michelia_plus")
-    .in("statut", ["actif", "impaye", "resilie"])
-    .limit(1);
+  const vivantQ = admin.from("abonnements").select("id").in("statut", ["actif", "impaye", "resilie"]).limit(1);
+  const { data: vivant } = await (pro ? vivantQ.eq("pro_client_id", pro.id) : vivantQ.eq("user_id", qui.id).eq("produit", "michelia_plus"));
   if (vivant?.length) return reply(409, { error: "Déjà abonné" }, origin);
   if (!(await captchaOk(body?.captcha, qui.ip))) return reply(403, { error: "Vérification anti-robot échouée" }, origin);
-  let prix = await prixDe(formule);
+  let prix = pro ? await prixPro() : await prixDe(formule);
   if (!prix) return reply(500, { error: "Prix illisible" }, origin);
 
   // Un abonnement en attente par essai de souscription ; deux cartes au plus par essai. Un seul en
@@ -139,11 +169,11 @@ async function souscrire(req: Request, qui: Membre, formule: Formule, body: any,
   // reçoit 409 au lieu d'un second paiement. Un essai abandonné depuis 5 minutes laisse la place.
   // Une page de prélèvement ouverte depuis un quart d'heure sans signature laisse la place (relue chez Stancer).
   await abandonnerSepa(900_000, qui.id);
-  await menageEnAttente(300_000, qui.id);
+  await menageEnAttente(300_000, qui.id, pro ? "michel_pro" : "michelia_plus");
   const essai = stancerTest();
   const { data: abonnement, error } = await admin
     .from("abonnements")
-    .insert({ user_id: qui.id, source: "web", formule, moyen: "carte", statut: "en_attente", prix_cents: prix, email: qui.email, essai })
+    .insert({ user_id: qui.id, ...(pro ? { produit: "michel_pro", pro_client_id: pro.id } : {}), source: "web", formule, moyen: "carte", statut: "en_attente", prix_cents: prix, email: qui.email, essai })
     .select("id")
     .single();
   if (error?.code === "23505") return reply(409, { error: "Souscription déjà en cours" }, origin);
@@ -151,13 +181,14 @@ async function souscrire(req: Request, qui: Membre, formule: Formule, body: any,
     console.error("MichelIA+ : abonnement non créé", error?.message);
     return reply(500, { error: "Abonnement indisponible" }, origin);
   }
-  const promo = await appliquerCode(abonnement.id, body?.code_promo);
+  // Pas de code promo pour Michel Pro.
+  const promo = pro ? ({} as { prix?: number }) : await appliquerCode(abonnement.id, body?.code_promo);
   if ("refus" in promo) return reply(400, { error: "Code promo refusé", champ: "code_promo", raison: promo.refus }, origin);
   if (promo.prix !== undefined) prix = promo.prix;
   const place = await reserver(qui, `abo:${abonnement.id}`);
   if (place !== "ok") return reply(place === "erreur" ? 500 : 429, { error: "Trop d'essais" }, origin);
 
-  const [nom, numeroRecu] = await Promise.all([nomDuCompte(qui.id), prochainNumeroRecu()]);
+  const [nom, numeroRecu] = await Promise.all([pro ? Promise.resolve(pro.nom) : nomDuCompte(qui.id), prochainNumeroRecu()]);
   const client = await stancerCustomer(qui.email, nom, qui.id);
   if (client) await admin.from("abonnements").update({ stancer_client: client }).eq("id", abonnement.id);
   const suffixe = crypto.getRandomValues(new Uint8Array(3)).reduce((t, b) => t + b.toString(16).padStart(2, "0"), "");
@@ -167,7 +198,7 @@ async function souscrire(req: Request, qui: Membre, formule: Formule, body: any,
   const res = await stancer("POST", "/v1/checkout/", {
     amount: offert ? MONTANT_VERIF : prix,
     currency: "eur",
-    description: offert ? `${libelle(formule)} : vérification de la carte, non débitée` : libelle(formule),
+    description: offert ? `${libelle(formule)} : vérification de la carte, non débitée` : libelle(formule, pro ? "michel_pro" : "michelia_plus"),
     ...(offert ? { capture: false } : {}),
     unique_id: `abo_${abonnement.id}.${suffixe}`,
     ...(numeroRecu ? { order_id: numeroRecu } : {}),
