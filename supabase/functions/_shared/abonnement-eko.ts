@@ -7,7 +7,7 @@
 //   ratée, relances épuisées, résiliation.
 // Tant que michelia_plus_eko_actif ne vaut pas 'true', rien ne part : Michel prélève lui-même, comme avant.
 import { admin, isCardPaymentId } from "./stancer.ts";
-import { changerMoyenEko, coupureProgrammeeEko, EkoError, ekoConfigure, type MoyenAbonnement, premiereFactureEko, prixNormalEko, reglerFacture, remiseEko, reprendreEko, resilierEko, souscrireEko, tiersAbonne, tiersPro } from "./eko.ts";
+import { changerMoyenEko, COMPTE_ABONNEMENT, facturerVente, coupureProgrammeeEko, EkoError, ekoConfigure, type MoyenAbonnement, premiereFactureEko, prixNormalEko, reglerFacture, remiseEko, reprendreEko, resilierEko, souscrireEko, tiersAbonne, tiersId, tiersPro } from "./eko.ts";
 import { finirRemise, remiseFinie } from "./abonnement.ts";
 
 const MAX_TENTATIVES = 5;
@@ -77,6 +77,45 @@ async function lierPremiereFacture(echeanceId: number, f: { factureId: number; f
   if (f.cycleId) {
     const { error: cycleErr } = await admin.from("abonnement_echeances").update({ eko_cycle: f.cycleId }).eq("id", echeanceId).is("eko_cycle", null);
     if (cycleErr) throw new Error(`première période non notée : ${cycleErr.message}`);
+  }
+}
+
+// Michel Pro : chaque recharge payée donne une facture E-KO (TVA 20 %, France seulement pour l'instant),
+// émise puis réglée par le paiement Stancer déjà encaissé. Le tiers est celui de l'abonnement du client.
+// Reprenable : le numéro de facture est noté dès sa création, le règlement est enregistré ensuite.
+async function facturerRecharges(limite: number): Promise<void> {
+  const { data } = await admin.from("pro_recharges")
+    .select("id, client_id, paiement_id, messages, montant_cents, numero_recu, created_at, eko_facture, eko_tentatives")
+    .eq("statut", "paye").is("eko_regle_le", null).is("eko_erreur", null).lt("eko_tentatives", MAX_TENTATIVES)
+    .not("paiement_id", "is", null).order("id").limit(limite);
+  for (const rc of data ?? []) {
+    const { data: ab } = await admin.from("abonnements").select("eko_tiers").eq("pro_client_id", rc.client_id).eq("produit", "michel_pro")
+      .not("eko_tiers", "is", null).order("created_at", { ascending: false }).limit(1).maybeSingle();
+    if (!ab?.eko_tiers) continue;
+    try {
+      await facturerVente({
+        tierId: await tiersId(ab.eko_tiers),
+        paiementId: rc.paiement_id!,
+        transaction: rc.paiement_id!,
+        reference: rc.numero_recu ?? rc.paiement_id!,
+        libelle: `Michel Pro : ${rc.messages} messages`,
+        montantTtcCents: rc.montant_cents,
+        date: jourParis(new Date(rc.created_at)),
+        prestataire: "stancer",
+        tvaPourcent: 20,
+        compte: COMPTE_ABONNEMENT,
+      }, rc.eko_facture, async (code) => {
+        const { error } = await admin.from("pro_recharges").update({ eko_facture: code }).eq("id", rc.id);
+        if (error) throw new Error(`facture de recharge non notée : ${error.message}`);
+      });
+      await admin.from("pro_recharges").update({ eko_regle_le: maintenant() }).eq("id", rc.id);
+    } catch (e) {
+      const message = messageDe(e);
+      console.error("Michel Pro E-KO : facture de recharge impossible", rc.id, message);
+      const definitive = (e instanceof EkoError && e.status === 422) || rc.eko_tentatives + 1 >= MAX_TENTATIVES;
+      await admin.from("pro_recharges").update({ eko_tentatives: rc.eko_tentatives + 1, ...(definitive ? { eko_erreur: message } : {}) }).eq("id", rc.id);
+      if (definitive) console.error("Michel Pro E-KO : ALERTE recharge non facturée, à regarder (eko_erreur)", rc.id);
+    }
   }
 }
 
@@ -210,6 +249,9 @@ export async function synchroniserEko(limite: number, produit: Produit = "michel
       await noterErreur(e.abonnement_id, Number((e as any).abonnements?.eko_tentatives ?? 0), err, "règlement du premier paiement");
     }
   }
+
+  // 2 bis. Michel Pro : recharges de messages payées, facturées dans E-KO (facture émise puis réglée).
+  if (produit === "michel_pro") await facturerRecharges(limite);
 
   // 3. Résiliations demandées par l'abonné : E-KO coupe au terme déjà payé. Un abonnement déjà arrivé
   // au bout chez Michel (expire) sans que la résiliation soit partie est coupé tout de suite chez E-KO,

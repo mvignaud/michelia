@@ -49,3 +49,8 @@ Les passes E-KO (`synchroniserEko`) tournent pour chaque produit, avec leurs pro
 - Action `pro_recharger` de `michelia-plus` : paiement à l'initiative du marchand sur la carte enregistrée de l'abonnement (sans 3D Secure), réservé aux abonnements `actif` payés par carte ; une recharge à la fois, 5 par jour au plus. `confirmerRecharge` relit le paiement chez Stancer, vérifie le montant puis crédite les messages (`pro_crediter_recharge`, une seule fois). Le cron relit les recharges restées en cours.
 - Les messages de recharge ne servent qu'après les 1000 messages inclus du mois.
 - Pas encore : la facture E-KO de chaque recharge (la TVA B2B demande de laisser E-KO la déterminer ; à tester).
+
+## Facture des recharges (étape 5) et France seulement
+
+- Chaque recharge payée est facturée dans E-KO (facture émise puis réglée par le paiement Stancer, TVA 20 %, compte 706000) par la passe E-KO de Michel Pro, sur le tiers de l'abonnement. Colonnes `pro_recharges.eko_*` ; actif seulement avec `michel_pro_eko_actif`.
+- L'abonnement est refusé aux entreprises dont le pays de facturation n'est pas `FR` : les prix sont TTC à 20 %, et l'autoliquidation (TTC = HT) fausserait le montant prélevé. À lever quand E-KO et Michel se seront mis d'accord sur le montant facturé aux entreprises de l'UE.

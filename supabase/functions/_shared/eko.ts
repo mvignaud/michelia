@@ -35,6 +35,12 @@ async function eko(method: string, chemin: string, corps?: unknown, cle?: string
   return data;
 }
 
+// L'identifiant numérique d'un tiers E-KO à partir de son code (CU…) : les factures s'adressent par identifiant.
+export async function tiersId(code: string): Promise<number> {
+  const lu = await eko("GET", `/tiers/${encodeURIComponent(code)}`);
+  return Number(lu.data.id);
+}
+
 // Le client générique des pourboires : un particulier sans e-mail, pour que rien ne lui soit jamais envoyé.
 export async function tiersGenerique(nom: string): Promise<number> {
   const liste = await eko("GET", `/tiers?is_customer=1&per_page=100&search=${encodeURIComponent(nom)}`);

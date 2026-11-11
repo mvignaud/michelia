@@ -265,7 +265,7 @@
           })
           .catch(function (e) { ko(e); bsub.disabled = false; });
       };
-      cadre.appendChild(el("p", { class: "mut", text: "5 € HT par mois (6,00 € TTC), 1000 messages inclus, résiliable à tout moment. Paiement par carte, validé par votre banque (3D Secure)." }));
+      cadre.appendChild(el("p", { class: "mut", text: "5 € HT par mois (6,00 € TTC), 1000 messages inclus, résiliable à tout moment. Paiement par carte, validé par votre banque (3D Secure). Ouvert pour l'instant aux entreprises établies en France." }));
       cadre.appendChild(champ("Carte bancaire", cNum));
       cadre.appendChild(el("div", { class: "row" }, [cMois, cAnnee, cCvc]));
       cadre.appendChild(zoneCarte);
