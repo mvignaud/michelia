@@ -35,3 +35,10 @@ Le moteur d'abonnement de MichelIA+ sert aussi Michel Pro (`abonnements.produit 
 - Renouvellements : Michel prélève lui-même la carte enregistrée (cron `michelia-plus-echeances`, comme MichelIA+ avant E-KO).
 - Messages : `pro_abonnement_requis = 'true'` réserve les 1000 messages inclus aux clients dont l'abonnement est actif (`pro_abonnement_actif`).
 - Pas encore : factures E-KO B2B (tiers ENTREPRISE, TVA et autoliquidation gérées par E-KO), SEPA, recharges de messages.
+
+## Factures E-KO (étape 3)
+
+Les passes E-KO (`synchroniserEko`) tournent pour chaque produit, avec leurs propres réglages : `michel_pro_eko_actif` (coupé par défaut), `michel_pro_eko_depuis`, `michel_pro_eko_plans` (`{"mois": "PLAN-MICHELPRO-MOIS"}`). Le plan est à créer dans E-KO (prix TTC 6,00 €, compte 706000, aucun e-mail au client).
+- Le tiers E-KO est une `ENTREPRISE` (raison sociale, SIRET + SIREN, n° de TVA intracom, adresse, `assujetti_tva`) ; la TVA des factures (20 % ou autoliquidation) est déterminée par E-KO : Michel ne force aucun taux.
+- Une fois l'abonnement dans E-KO, c'est E-KO qui facture et prélève ; Michel suit ses webhooks (même `eko-webhook`).
+- Les alertes e-mail restent celles de MichelIA+ (triggers limités par `produit`).

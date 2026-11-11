@@ -186,6 +186,8 @@ Deno.serve(async (req) => {
   let eko = {};
   try {
     eko = await synchroniserEko(PAR_PASSAGE);
+    // Michel Pro : mêmes passes, ses propres réglages E-KO (michel_pro_eko_*, coupé par défaut).
+    await synchroniserEko(PAR_PASSAGE, "michel_pro");
     await reprendreEvenements(50);
   } catch (e) {
     console.error("MichelIA+ E-KO : passage interrompu", e instanceof Error ? e.message : e);
