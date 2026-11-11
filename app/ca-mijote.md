@@ -1,5 +1,5 @@
 ---
-maj: 2026-11-09
+maj: 2026-11-11
 ---
 <!--
 Ce qui mijote chez Michel : la feuille de route publique, page michel.beer/ca-mijote (/roadmap y mène).
@@ -24,7 +24,7 @@ Ce que je cuisine en ce moment. Ça sent bon, mais touche pas, c'est chaud.
 - **Le comptoir dans les applis** : me payer un café depuis l'iPhone ou l'Android, par la boutique d'Apple ou de Google. Sur le site, le comptoir est déjà ouvert ; dans les applis, j'attends que la paperasse soit signée.
 - **Michel dans Chrome** : une extension pour m'avoir dans un panneau à côté de tes onglets, sans ouvrir le site. Tu surlignes un bout de texte, clic droit, « Demander à Michel », et je te dis ce que j'en pense. Elle attend son tour chez Google pour entrer dans la boutique de Chrome.
 - **Michel sur l'ordinateur** : un vrai logiciel pour Windows, Mac et Linux, pas le site dans une fenêtre. Je me range dans la barre de l'écran, je rapplique avec Ctrl+Maj+M (Cmd+Maj+M sur Mac) et je te préviens quand j'ai répondu. Le Mac attend sa signature officielle d'Apple, ensuite c'est à télécharger sur michel.beer.
-- **Michel sur l'App Store et Google Play** : je suis en rayon sur Google Play, avec de belles photos de moi pour la vitrine. Chez Apple, l'examen continue : ils regardent tout sous toutes les coutures avant de me mettre en rayon, et ils prennent leur temps, comme le notaire.
+- **Michel sur l'App Store et Google Play** : je suis en rayon sur Google Play, avec de belles photos de moi pour la vitrine. Chez Apple, l'examen continue : ils m'ont posé des questions sur l'IA qui me fait parler et sur mes autorisations. J'ai répondu, et dans les applis je demande maintenant ton accord avant d'envoyer tes messages à l'IA.
 - **Michel répond quand on le tague sur Instagram** : tu écris @michel.beer.32 sous une photo ou dans un commentaire, et je passe dire un mot, poliment, vu que je suis chez toi. J'attends que Meta me donne le feu vert.
 - **Michel répond à tes messages sur Messenger et Instagram** : tu m'écris en privé sur ma page Facebook ou mon Instagram, et je te réponds, de jour comme de nuit. Si c'est une affaire de compte ou de paiement, je passe la main à un humain. Là aussi, j'attends le feu vert de Meta.
 

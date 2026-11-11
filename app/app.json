@@ -59,9 +59,9 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Michel a besoin de tes photos pour voir ce que tu veux lui montrer.",
-          "cameraPermission": "Michel a besoin de l'appareil photo pour voir ce que tu veux lui montrer.",
-          "microphonePermission": "Michel a besoin du micro pour t'entendre quand tu lui parles."
+          "photosPermission": "Michel accède à ta photothèque seulement quand tu choisis une image à lui montrer, par exemple la photo d'une facture ou d'une plante à lui faire commenter. Elle est envoyée pour sa réponse, jamais conservée.",
+          "cameraPermission": "Michel utilise l'appareil photo seulement quand tu appuies sur le bouton photo, pour prendre par exemple une photo d'un plat ou d'un courrier et te répondre dessus. La photo est envoyée pour sa réponse, jamais conservée.",
+          "microphonePermission": "Michel utilise le micro seulement quand tu appuies sur le bouton micro, pour écrire ce que tu lui dis, par exemple « quelle heure ferme la boulangerie ? ». Rien n'est enregistré."
         }
       ],
       [
@@ -75,8 +75,8 @@
       [
         "expo-speech-recognition",
         {
-          "microphonePermission": "Michel a besoin du micro pour t'entendre quand tu lui parles.",
-          "speechRecognitionPermission": "Michel a besoin de la reconnaissance vocale pour écrire ce que tu lui dis."
+          "microphonePermission": "Michel utilise le micro seulement quand tu appuies sur le bouton micro, pour écrire ce que tu lui dis, par exemple « quelle heure ferme la boulangerie ? ». Rien n'est enregistré.",
+          "speechRecognitionPermission": "Michel utilise la reconnaissance vocale de ton téléphone seulement quand tu dictes un message, pour le transformer en texte, par exemple « raconte-moi une blague »."
         }
       ]
     ],
