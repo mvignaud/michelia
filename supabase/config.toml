@@ -94,3 +94,8 @@ verify_jwt = false
 # Lecture à voix haute (ElevenLabs) : utilisateur connecté exigé ; la fonction refuse elle-même les
 # comptes anonymes et compte les caractères lus (consume_voix) avant d'appeler ElevenLabs.
 verify_jwt = true
+
+[functions.pro-chat]
+# Appelée par le script collé sur le site d'un professionnel (aucun compte) : la clé de site, le domaine
+# autorisé (Origin), Turnstile et les plafonds par client et par visiteur protègent l'appel.
+verify_jwt = false

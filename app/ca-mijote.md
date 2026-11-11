@@ -36,6 +36,7 @@ C'est épluché, c'est coupé, ça attend son tour.
 - **Michel regarde tes images** : tu m'envoies une photo ou une capture, et je te dis ce que j'y vois, avec mon avis, forcément. Faut que je règle les lunettes avant, et que je regarde ce que ça coûte. (idée du cahier)
 - **Les fichiers et les documents dans les applis** : me demander un tableau ou un document Word, ou me joindre un fichier à lire, ça marche sur le site. Dans les applis, ça viendra avec le prochain build.
 - **Quoi de neuf dans l'appli** : les nouveautés du carnet directement dans l'appli, pour que tu saches ce qui a changé sans aller sur le site.
+- **Michel pour les pros** : une petite boîte de discussion que les commerçants et artisans collent sur leur site pour que je réponde à leurs clients, d'après ce que le pro m'a appris (son site, sa FAQ, ses documents). Le pro règle tout lui-même sur son espace, à une adresse à part pour ne pas encombrer celle-ci. Ensuite viendront les modules pour WordPress, Shopify ou Prestashop.
 
 ## Au frais
 
