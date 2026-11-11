@@ -38,9 +38,11 @@
   var jetonCaptcha = "";
   function captcha(zone) {
     if (!cfg.turnstileSiteKey) return;
+    var rendre = function () { turnstile.render(zone, { sitekey: cfg.turnstileSiteKey, callback: function (t) { jetonCaptcha = t; } }); };
+    if (window.turnstile) return rendre();
     var s = document.createElement("script");
     s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
-    s.onload = function () { turnstile.render(zone, { sitekey: cfg.turnstileSiteKey, callback: function (t) { jetonCaptcha = t; } }); };
+    s.onload = rendre;
     document.head.appendChild(s);
   }
 
@@ -265,13 +267,54 @@
           })
           .catch(function (e) { ko(e); bsub.disabled = false; });
       };
-      cadre.appendChild(el("p", { class: "mut", text: "5 € HT par mois (6,00 € TTC), 1000 messages inclus, résiliable à tout moment. Paiement par carte, validé par votre banque (3D Secure). Ouvert pour l'instant aux entreprises établies en France." }));
+      cadre.appendChild(el("p", { class: "mut", text: "5 € HT par mois (6,00 € TTC), 1000 messages inclus, résiliable à tout moment. Paiement par carte (validé par votre banque, 3D Secure) ou par prélèvement SEPA. Ouvert pour l'instant aux entreprises établies en France." }));
       cadre.appendChild(champ("Carte bancaire", cNum));
       cadre.appendChild(el("div", { class: "row" }, [cMois, cAnnee, cCvc]));
       cadre.appendChild(zoneCarte);
       cadre.appendChild(el("div", { class: "row" }, [bsub]));
       cadre.appendChild(cadreBanque);
       captcha(zoneCarte);
+
+      // Prélèvement SEPA : IBAN + mobile, code reçu par SMS, mandat signé chez Michel (l'IBAN n'est jamais gardé).
+      cadre.appendChild(el("h3", { text: "Ou par prélèvement SEPA" }));
+      cadre.appendChild(el("p", { class: "mut", text: "Un code vous est envoyé par SMS pour signer le mandat de prélèvement (GOLDEN PRINT). Le mandat vous est ensuite envoyé par e-mail." }));
+      var sIban = el("input", { autocomplete: "off", placeholder: "IBAN", spellcheck: "false" });
+      var sTit = el("input", { autocomplete: "name", placeholder: "Titulaire du compte" });
+      var sTel = el("input", { type: "tel", inputmode: "tel", autocomplete: "tel", placeholder: "Mobile du signataire (pour le code SMS)" });
+      var sCode = el("input", { inputmode: "numeric", autocomplete: "one-time-code", maxlength: "6", placeholder: "Code reçu par SMS" });
+      var zoneSepa = el("div", { id: "cap-sepa" });
+      var zoneCode = el("div", { style: "display:none" });
+      var bsepa = el("button", { text: "Recevoir le code par SMS" });
+      var bsign = el("button", { text: "Signer le mandat et m'abonner" });
+      bsepa.onclick = function () {
+        bsepa.disabled = true; msg.className = "mut"; msg.textContent = "Un instant…";
+        payer({ pro_souscrire: client.id, moyen: "sepa", captcha: jetonCaptcha || undefined, iban: sIban.value, titulaire: sTit.value, telephone: sTel.value })
+          .then(function (d) {
+            if (d.etat === "code") { msg.textContent = "Code envoyé au " + d.telephone + ". Il est valable 10 minutes."; zoneCode.style.display = ""; return; }
+            msg.textContent = "Réponse inattendue, réessayez."; bsepa.disabled = false;
+          })
+          .catch(function (e) { ko(e); bsepa.disabled = false; });
+      };
+      bsign.onclick = function () {
+        bsign.disabled = true; msg.className = "mut"; msg.textContent = "Signature en cours…";
+        payer({ signer: { code: sCode.value, iban: sIban.value, titulaire: sTit.value } })
+          .then(function (d) {
+            sIban.value = ""; sCode.value = "";
+            if (d.etat === "paye") return tableau(user);
+            if (d.etat === "refuse") { msg.className = "err"; msg.textContent = d.raison === "iban" ? "L'IBAN a été refusé. Vérifiez-le." : "Le prélèvement a été refusé."; bsign.disabled = false; return; }
+            msg.textContent = "Mandat signé. Le premier prélèvement est en cours : rechargez la page dans un instant.";
+          })
+          .catch(function (e) { ko(e); bsign.disabled = false; });
+      };
+      cadre.appendChild(champ("IBAN", sIban));
+      cadre.appendChild(champ("Titulaire", sTit));
+      cadre.appendChild(champ("Mobile", sTel));
+      cadre.appendChild(zoneSepa);
+      cadre.appendChild(el("div", { class: "row" }, [bsepa]));
+      zoneCode.appendChild(champ("Code SMS", sCode));
+      zoneCode.appendChild(el("div", { class: "row" }, [bsign]));
+      cadre.appendChild(zoneCode);
+      captcha(zoneSepa);
     }
     app.appendChild(cadre);
 
