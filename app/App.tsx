@@ -199,13 +199,14 @@ function Chat() {
   const member = isMember(session);
 
   useEffect(() => {
-    if (Platform.OS !== 'web') lireConsentementIA().then(setConsentIA);
+    if (Platform.OS !== 'web') lireConsentementIA().then((accord) => accord && setConsentIA(true));
   }, []);
 
   useEffect(() => {
     if (consentIA && renvoiConsent.current !== null) {
       const enAttente = renvoiConsent.current;
       renvoiConsent.current = null;
+      setConsentOuvert(false);
       send(enAttente);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
