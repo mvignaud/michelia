@@ -316,6 +316,7 @@ export async function abandonnerSepa(ageMs: number, userId?: string): Promise<vo
   let q = admin.from("abonnement_echeances").select("stancer_intent, abonnements!inner(user_id)")
     .eq("statut", "en_cours").like("paiement_id", "pi_%").not("stancer_intent", "is", null)
     .lt("created_at", new Date(Date.now() - ageMs).toISOString()).limit(20);
+  q = q.eq("abonnements.produit", "michelia_plus");
   if (userId) q = q.eq("abonnements.user_id", userId);
   const { data } = await q;
   for (const e of data ?? []) await confirmerSepa(e.stancer_intent, true);
@@ -336,7 +337,7 @@ export async function relireSepa(limite: number): Promise<number> {
     .from("abonnement_echeances")
     .select("id, abonnement_id, paiement_id, periode_debut, periode_fin, abonnements!inner(moyen)")
     .eq("statut", "paye")
-    .eq("abonnements.moyen", "sepa")
+    .eq("abonnements.moyen", "sepa").eq("abonnements.produit", "michelia_plus")
     // Prélevés par E-KO : il suit lui-même les rejets (webhook cycle.failed).
     .is("abonnements.eko_abonnement", null)
     .like("paiement_id", "paym_%")
@@ -479,7 +480,7 @@ export async function premierPrelevementSepa(
 export async function reprendrePremiersSepa(limite: number): Promise<void> {
   const { data } = await admin.from("abonnements")
     .select("id, formule, prix_cents, essai, stancer_client, stancer_sepa, updated_at, abonnement_echeances(id)")
-    .eq("source", "web").eq("moyen", "sepa").eq("statut", "en_attente").not("stancer_sepa", "is", null)
+    .eq("produit", "michelia_plus").eq("source", "web").eq("moyen", "sepa").eq("statut", "en_attente").not("stancer_sepa", "is", null)
     .limit(limite);
   for (const a of data ?? []) {
     // deno-lint-ignore no-explicit-any
@@ -494,7 +495,7 @@ export async function reprendrePremiersSepa(limite: number): Promise<void> {
 
 export async function menageEnAttente(ageMs: number, userId?: string): Promise<void> {
   // Un mandat SEPA déjà posé (signature faite, premier prélèvement en route) n'est jamais effacé ici.
-  let q = admin.from("abonnements").select("id").eq("source", "web").eq("statut", "en_attente").is("stancer_sepa", null)
+  let q = admin.from("abonnements").select("id").eq("produit", "michelia_plus").eq("source", "web").eq("statut", "en_attente").is("stancer_sepa", null)
     .lt("created_at", new Date(Date.now() - ageMs).toISOString()).limit(100);
   if (userId) q = q.eq("user_id", userId);
   const { data: vieux } = await q;

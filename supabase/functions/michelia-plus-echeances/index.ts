@@ -29,7 +29,7 @@ Deno.serve(async (req) => {
 
   // Résiliés arrivés au bout de la période payée : terminé.
   await admin.from("abonnements").update({ statut: "expire", updated_at: maintenant })
-    .eq("source", "web").eq("statut", "resilie").lte("fin_periode", maintenant);
+    .eq("produit", "michelia_plus").eq("source", "web").eq("statut", "resilie").lte("fin_periode", maintenant);
   // Souscriptions jamais payées : on fait le ménage au bout d'une demi-heure ; une page de prélèvement
   // SEPA jamais signée, au bout d'un jour.
   await abandonnerSepa(86_400_000);
@@ -55,7 +55,7 @@ Deno.serve(async (req) => {
   const { data: dus, error } = await admin
     .from("abonnements")
     .select("id, formule, moyen, prix_cents, prix_plein_cents, remise_periodes, fin_periode, stancer_carte, stancer_sepa, stancer_client, prochain_essai, echecs, essai")
-    .eq("source", "web")
+    .eq("produit", "michelia_plus").eq("source", "web")
     // Carte ou mandat ; ou offert pour de bon par un code promo à 100 % (ni l'un ni l'autre, 0 €).
     .or("moyen.in.(carte,sepa),prix_cents.eq.0")
     .in("statut", ["actif", "impaye"])

@@ -126,7 +126,7 @@ async function souscrire(req: Request, qui: Membre, formule: Formule, body: any,
   const { data: vivant } = await admin
     .from("abonnements")
     .select("id")
-    .eq("user_id", qui.id)
+    .eq("user_id", qui.id).eq("produit", "michelia_plus")
     .in("statut", ["actif", "impaye", "resilie"])
     .limit(1);
   if (vivant?.length) return reply(409, { error: "Déjà abonné" }, origin);
@@ -219,7 +219,7 @@ async function souscrire(req: Request, qui: Membre, formule: Formule, body: any,
 // deno-lint-ignore no-explicit-any
 async function souscrireOffert(qui: Membre, formule: Formule, body: any, origin: string | null): Promise<Response> {
   if (!(await captchaOk(body?.captcha, qui.ip))) return reply(403, { error: "Vérification anti-robot échouée" }, origin);
-  const { data: vivant } = await admin.from("abonnements").select("id").eq("user_id", qui.id)
+  const { data: vivant } = await admin.from("abonnements").select("id").eq("user_id", qui.id).eq("produit", "michelia_plus")
     .in("statut", ["actif", "impaye", "resilie"]).limit(1);
   if (vivant?.length) return reply(409, { error: "Déjà abonné" }, origin);
   const prix = await prixDe(formule);
@@ -267,7 +267,7 @@ async function souscrireSepa(qui: Membre, formule: Formule, body: any, origin: s
   const { data: vivant } = await admin
     .from("abonnements")
     .select("id")
-    .eq("user_id", qui.id)
+    .eq("user_id", qui.id).eq("produit", "michelia_plus")
     .in("statut", ["actif", "impaye", "resilie"])
     .limit(1);
   if (vivant?.length) return reply(409, { error: "Déjà abonné" }, origin);
@@ -283,10 +283,10 @@ async function souscrireSepa(qui: Membre, formule: Formule, body: any, origin: s
   await abandonnerSepa(900_000, qui.id);
   // Un prélèvement encore en route (ancienne page Stancer pas finie) : on attend qu'il soit tranché.
   const { data: enRoute } = await admin.from("abonnement_echeances").select("id, abonnements!inner(user_id, statut, moyen)")
-    .eq("statut", "en_cours").eq("abonnements.user_id", qui.id).eq("abonnements.statut", "en_attente").eq("abonnements.moyen", "sepa").limit(1);
+    .eq("statut", "en_cours").eq("abonnements.user_id", qui.id).eq("abonnements.produit", "michelia_plus").eq("abonnements.statut", "en_attente").eq("abonnements.moyen", "sepa").limit(1);
   if (enRoute?.length) return reply(409, { error: "Signature déjà en cours" }, origin);
   await admin.from("abonnements").update({ statut: "expire", updated_at: new Date().toISOString() })
-    .eq("user_id", qui.id).eq("source", "web").eq("moyen", "sepa").eq("statut", "en_attente").is("stancer_sepa", null);
+    .eq("user_id", qui.id).eq("produit", "michelia_plus").eq("source", "web").eq("moyen", "sepa").eq("statut", "en_attente").is("stancer_sepa", null);
   await menageEnAttente(300_000, qui.id);
   const essai = stancerTest();
   const { data: abonnement, error } = await admin
@@ -355,7 +355,7 @@ async function abonnementVivant(userId: string) {
   const { data } = await admin
     .from("abonnements")
     .select("id, formule, moyen, prix_cents, statut, stancer_client, essai")
-    .eq("user_id", userId)
+    .eq("user_id", userId).eq("produit", "michelia_plus")
     .eq("source", "web")
     .in("statut", ["actif", "impaye", "resilie"])
     .limit(1)
@@ -646,12 +646,12 @@ async function resilier(qui: Membre, origin: string | null): Promise<Response> {
   const { data } = await admin
     .from("abonnements")
     .update({ statut: "resilie", resilie_le: new Date().toISOString(), prochain_essai: null, updated_at: new Date().toISOString() })
-    .eq("user_id", qui.id)
+    .eq("user_id", qui.id).eq("produit", "michelia_plus")
     .eq("source", "web")
     .in("statut", ["actif", "impaye"])
     .select("fin_periode");
   if (!data?.length) {
-    const { data: deja } = await admin.from("abonnements").select("source, statut").eq("user_id", qui.id).in("statut", ["actif", "impaye", "resilie"]).maybeSingle();
+    const { data: deja } = await admin.from("abonnements").select("source, statut").eq("user_id", qui.id).eq("produit", "michelia_plus").in("statut", ["actif", "impaye", "resilie"]).maybeSingle();
     if (deja?.statut === "resilie") return reply(200, { etat: "resilie" }, origin);
     if (deja) return reply(409, { error: "Abonnement pris dans l'appli : à résilier dans la boutique", source: deja.source }, origin);
     return reply(404, { error: "Pas d'abonnement" }, origin);
@@ -668,7 +668,7 @@ async function reprendre(qui: Membre, body: any, origin: string | null): Promise
   const texte = typeof body?.code_promo === "string" ? body.code_promo.trim().toUpperCase() : "";
   if (texte) {
     const { data: a } = await admin.from("abonnements").select("id, eko_abonnement")
-      .eq("user_id", qui.id).eq("source", "web").eq("statut", "resilie").gt("fin_periode", new Date().toISOString())
+      .eq("user_id", qui.id).eq("produit", "michelia_plus").eq("source", "web").eq("statut", "resilie").gt("fin_periode", new Date().toISOString())
       .order("created_at", { ascending: false }).limit(1).maybeSingle();
     if (!a) return reply(409, { error: "Rien à reprendre : souscris à nouveau" }, origin);
     let raison = "inconnu";
@@ -694,7 +694,7 @@ async function reprendre(qui: Membre, body: any, origin: string | null): Promise
   const { data } = await admin
     .from("abonnements")
     .update({ statut: "actif", resilie_le: null, updated_at: new Date().toISOString() })
-    .eq("user_id", qui.id)
+    .eq("user_id", qui.id).eq("produit", "michelia_plus")
     .eq("source", "web")
     .eq("statut", "resilie")
     .gt("fin_periode", new Date().toISOString())
