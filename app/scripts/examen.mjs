@@ -113,9 +113,12 @@ async function apple() {
   if (contact.length) manque(`contact de vérification incomplet (${contact.join(', ')}) : App Store Connect > version > « Informations pour la vérification de l'app »`);
   else dire(`  contact de vérification : ${a.contactFirstName} ${a.contactLastName}`);
   const NOTES =
-    "MichelIA fonctionne sans compte : il suffit d'écrire une question en bas de l'écran. La connexion (Apple, Google, Facebook, e-mail, téléphone) sert seulement à retrouver ses conversations, et la suppression du compte se trouve dans Compte > Supprimer mon compte. Les réponses viennent d'un modèle d'IA (Anthropic Claude) qui joue un personnage humoristique du Sud-Ouest de la France. Les pourboires (« Un pourboire ? ») et l'abonnement MichelIA+ (lien « MichelIA+ » sous le chat) sont des achats intégrés Apple.";
+    "MichelIA fonctionne sans compte : il suffit d'écrire une question en bas de l'écran. La connexion (Apple, Google, Facebook, e-mail, téléphone) sert seulement à retrouver ses conversations, et la suppression du compte se trouve dans Compte > Supprimer mon compte. Les pourboires (« Un pourboire ? ») et l'abonnement MichelIA+ (lien « MichelIA+ » sous le chat) sont des achats intégrés Apple. " +
+    "AI disclosure (guideline 2.1 / 5.1.2(i)): the replies are written by third-party AI. Before the first message, the app shows a screen « Ce que Michel envoie, et à qui » naming Anthropic (Claude models) and, for attached documents, generated files and advanced questions for subscribers, DeepSeek, and asks for explicit consent (« J'accepte »). It stays reachable from the « Données et IA » link under the chat, where consent can be withdrawn. Sent to the AI: the message text, recent turns of the conversation, the first name of a signed-in user, and photos only if the user attaches one (resized on device, not stored). Email address and phone number are not sent unless the user types them. " +
+    "Tracking (5.1.2(i)): the app does not track users across other companies' apps or websites and does not share data with data brokers or for advertising, so no App Tracking Transparency prompt is needed. " +
+    "Camera/photos/microphone: used only when the user taps the photo or microphone button; the purpose strings give examples.";
   // Pas de compte de démo : l'appli marche sans compte.
-  if (detail && (!a.notes || a.demoAccountRequired))
+  if (detail && (a.notes !== NOTES || a.demoAccountRequired))
     await agir('notes pour la vérification (sans compte de démo)', () =>
       api(`/v1/appStoreReviewDetails/${detail.id}`, {
         method: 'PATCH',
