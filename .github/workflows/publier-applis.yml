@@ -1,5 +1,5 @@
 # Publier les applis sans le Mac : build EAS (profil production) puis envoi aux stores.
-# Se lance à la main : GitHub > Actions > « Publier les applis » > Run workflow.
+# Se lance à la main : GitHub > Actions > « Publier les applis » > Run workflow (choisir l'application : Michel IA ou E-KO RIP).
 # Avant : préparer et fusionner les notes (npm run notes-stores, voir docs/PUBLIER-UNE-VERSION.md).
 # Secrets du dépôt (Settings > Secrets and variables > Actions), jamais dans le code :
 #   EXPO_TOKEN                 jeton expo.dev (Account settings > Access tokens)
@@ -10,6 +10,11 @@ name: Publier les applis
 on:
   workflow_dispatch:
     inputs:
+      application:
+        description: Application (michelia = Michel IA, rip = E-KO RIP, code pris sur la branche main d'eko-rip-center)
+        type: choice
+        options: [michelia, rip]
+        default: michelia
       plateforme:
         description: Plateforme
         type: choice
@@ -37,14 +42,22 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: app
+        working-directory: ${{ inputs.application == 'rip' && 'rip/clients/mobile' || 'app' }}
     steps:
       - uses: actions/checkout@v4
+        if: inputs.application != 'rip'
+      # E-KO RIP : dépôt public, jamais d'autre branche que main. Mêmes secrets que Michel IA.
+      - uses: actions/checkout@v4
+        if: inputs.application == 'rip'
+        with:
+          repository: mvignaud/eko-rip-center
+          ref: main
+          path: rip
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: app/package-lock.json
+          cache-dependency-path: ${{ inputs.application == 'rip' && 'rip/clients/mobile/package-lock.json' || 'app/package-lock.json' }}
       - run: npm ci
 
       # Clés des stores dans des fichiers temporaires (jamais commités : le runner est jeté après).
