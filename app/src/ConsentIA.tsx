@@ -41,7 +41,9 @@ export function ConsentIA({ visible, accorde, onAccord, onRetrait, onFermer }: P
             <Text style={styles.texte}>
               Michel est une intelligence artificielle. Pour te répondre, ton message, les derniers échanges de la causette
               et, si tu en joins une, ta photo sont envoyés à Anthropic (société américaine, modèle Claude), qui écrit la
-              réponse. Ton nom, ton e-mail et ton numéro de téléphone ne lui sont pas envoyés.
+              réponse. Pour certaines demandes (un document joint, un fichier à télécharger, les grosses questions des abonnés
+              MichelIA+), le texte part chez DeepSeek (société chinoise, traitement hors de l'Union européenne). Ton nom, ton
+              e-mail et ton numéro de téléphone ne sont envoyés à aucun des deux.
             </Text>
             <Text style={styles.texte}>
               Les photos sont réduites sur ton téléphone, envoyées pour la réponse puis oubliées. Les causettes sont

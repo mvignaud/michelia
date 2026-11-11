@@ -195,7 +195,7 @@ function Chat() {
   // Applis : accord de la personne avant d'envoyer ses messages à l'IA (Anthropic). Le web a sa page de confidentialité.
   const [consentIA, setConsentIA] = useState(Platform.OS === 'web');
   const [consentOuvert, setConsentOuvert] = useState(false);
-  const renvoiConsent = useRef(false);
+  const renvoiConsent = useRef<string | null>(null);
   const member = isMember(session);
 
   useEffect(() => {
@@ -203,9 +203,10 @@ function Chat() {
   }, []);
 
   useEffect(() => {
-    if (consentIA && renvoiConsent.current) {
-      renvoiConsent.current = false;
-      send();
+    if (consentIA && renvoiConsent.current !== null) {
+      const enAttente = renvoiConsent.current;
+      renvoiConsent.current = null;
+      send(enAttente);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [consentIA]);
@@ -605,7 +606,7 @@ function Chat() {
     const penser = reflechir && abonne;
     if ((!text && !image && !joint) || busy) return;
     if (!consentIA) {
-      renvoiConsent.current = true;
+      renvoiConsent.current = input;
       setConsentOuvert(true);
       return;
     }
@@ -1252,7 +1253,7 @@ function Chat() {
                   <Text
                     style={styles.legalLink}
                     onPress={() => {
-                      renvoiConsent.current = false;
+                      renvoiConsent.current = null;
                       setConsentOuvert(true);
                     }}
                     accessibilityRole="link"
@@ -1337,11 +1338,11 @@ function Chat() {
             onRetrait={() => {
               ecrireConsentementIA(false);
               setConsentIA(false);
-              renvoiConsent.current = false;
+              renvoiConsent.current = null;
               setConsentOuvert(false);
             }}
             onFermer={() => {
-              renvoiConsent.current = false;
+              renvoiConsent.current = null;
               setConsentOuvert(false);
             }}
           />
