@@ -7,7 +7,7 @@
 // Sécurité : l'exploration ne visite QUE les domaines déclarés par le pro, en https, sans suivre de redirection,
 // avec un délai et une taille maximale. Les passages sont découpés (~900 caractères) pour la recherche.
 import "../_shared/sentry.ts";
-import { admin } from "../_shared/stancer.ts";
+import { admin } from "../_shared/admin.ts";
 
 const MAX_SOURCES = 60;
 const MAX_PAGES = 40;
