@@ -54,8 +54,29 @@ drop policy if exists pro_acceptations_ajouter on public.pro_acceptations;
 create policy pro_acceptations_ajouter on public.pro_acceptations for insert to authenticated
   with check (user_id = (select auth.uid()) and exists (select 1 from public.pro_clients c where c.id = client_id and c.owner = (select auth.uid())));
 
--- Journal d'acceptation : ni modification ni suppression par le pro.
-revoke update, delete on public.pro_acceptations from authenticated;
+-- Journal d'acceptation : ni modification ni suppression par le pro, et ni date ni version choisies par lui :
+-- la date est celle du serveur et la version doit être la version courante des CGV (app_config.pro_cgv_version).
+insert into public.app_config (key, value) values ('pro_cgv_version', '2026-11-11') on conflict (key) do nothing;
+revoke update, delete, insert on public.pro_acceptations from authenticated;
+grant insert (client_id, user_id, version) on public.pro_acceptations to authenticated;
+
+create or replace function public.pro_acceptation_garde()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if new.version is distinct from (select value::text from public.app_config where key = 'pro_cgv_version') then
+    raise exception 'Version des CGV inconnue';
+  end if;
+  new.accepte_le := now();
+  return new;
+end;
+$$;
+drop trigger if exists pro_acceptation_garde on public.pro_acceptations;
+create trigger pro_acceptation_garde before insert on public.pro_acceptations
+  for each row execute function public.pro_acceptation_garde();
 revoke all on public.pro_facturation, public.pro_acceptations from anon;
 
 commit;
