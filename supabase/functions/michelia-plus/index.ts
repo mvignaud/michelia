@@ -131,7 +131,8 @@ async function souscrirePro(req: Request, qui: Membre, body: any, origin: string
   if (!accepte?.length) return reply(409, { error: "Conditions générales à accepter d'abord", raison: "cgv" }, origin);
   // Le prix est TTC avec 20 % de TVA : les entreprises hors de France (autoliquidation) viendront plus tard.
   if (facturation.pays !== "FR") return reply(409, { error: "L'abonnement est ouvert aux entreprises établies en France pour l'instant", raison: "pays" }, origin);
-  return souscrire(req, qui, "mois", body, origin, { id: client.id, nom: facturation.raison_sociale || client.nom });
+  const pro = { id: client.id, nom: facturation.raison_sociale || client.nom };
+  return body?.moyen === "sepa" ? souscrireSepa(qui, "mois", body, origin, pro) : souscrire(req, qui, "mois", body, origin, pro);
 }
 
 // Michel Pro : recharge de messages, payée par la carte déjà enregistrée de l'abonnement (jamais de carte
@@ -346,7 +347,8 @@ async function souscrireOffert(qui: Membre, formule: Formule, body: any, origin:
 // iban, titulaire}} : le navigateur renvoie l'IBAN avec le code ; s'ils correspondent, Michel signe le
 // mandat (PDF), l'enregistre chez Stancer avec l'IBAN (sepa_…) et lance le premier prélèvement.
 // deno-lint-ignore no-explicit-any
-async function souscrireSepa(qui: Membre, formule: Formule, body: any, origin: string | null): Promise<Response> {
+async function souscrireSepa(qui: Membre, formule: Formule, body: any, origin: string | null, pro?: { id: string; nom: string }): Promise<Response> {
+  const produit = pro ? "michel_pro" : "michelia_plus";
   const iban = cleanIban(body?.iban);
   const titulaire = cleanTitulaire(body?.titulaire);
   const telephone = cleanMobile(body?.telephone);
@@ -357,15 +359,11 @@ async function souscrireSepa(qui: Membre, formule: Formule, body: any, origin: s
     console.error("MichelIA+ : ALERTE secrets Twilio manquants, prélèvement impossible");
     return reply(503, { error: "Prélèvement indisponible" }, origin);
   }
-  const { data: vivant } = await admin
-    .from("abonnements")
-    .select("id")
-    .eq("user_id", qui.id).eq("produit", "michelia_plus")
-    .in("statut", ["actif", "impaye", "resilie"])
-    .limit(1);
+  const vivantQ = admin.from("abonnements").select("id").in("statut", ["actif", "impaye", "resilie"]).limit(1);
+  const { data: vivant } = await (pro ? vivantQ.eq("pro_client_id", pro.id) : vivantQ.eq("user_id", qui.id).eq("produit", "michelia_plus"));
   if (vivant?.length) return reply(409, { error: "Déjà abonné" }, origin);
   if (!(await captchaOk(body?.captcha, qui.ip))) return reply(403, { error: "Vérification anti-robot échouée" }, origin);
-  let prix = await prixDe(formule);
+  let prix = pro ? await prixPro() : await prixDe(formule);
   if (!prix) return reply(500, { error: "Prix illisible" }, origin);
 
   // Une signature en cours dans un autre onglet (code déjà accepté) : on ne la remplace pas.
@@ -376,15 +374,15 @@ async function souscrireSepa(qui: Membre, formule: Formule, body: any, origin: s
   await abandonnerSepa(900_000, qui.id);
   // Un prélèvement encore en route (ancienne page Stancer pas finie) : on attend qu'il soit tranché.
   const { data: enRoute } = await admin.from("abonnement_echeances").select("id, abonnements!inner(user_id, statut, moyen)")
-    .eq("statut", "en_cours").eq("abonnements.user_id", qui.id).eq("abonnements.produit", "michelia_plus").eq("abonnements.statut", "en_attente").eq("abonnements.moyen", "sepa").limit(1);
+    .eq("statut", "en_cours").eq("abonnements.user_id", qui.id).eq("abonnements.produit", produit).eq("abonnements.statut", "en_attente").eq("abonnements.moyen", "sepa").limit(1);
   if (enRoute?.length) return reply(409, { error: "Signature déjà en cours" }, origin);
   await admin.from("abonnements").update({ statut: "expire", updated_at: new Date().toISOString() })
-    .eq("user_id", qui.id).eq("produit", "michelia_plus").eq("source", "web").eq("moyen", "sepa").eq("statut", "en_attente").is("stancer_sepa", null);
-  await menageEnAttente(300_000, qui.id);
+    .eq("user_id", qui.id).eq("produit", produit).eq("source", "web").eq("moyen", "sepa").eq("statut", "en_attente").is("stancer_sepa", null);
+  await menageEnAttente(300_000, qui.id, produit);
   const essai = stancerTest();
   const { data: abonnement, error } = await admin
     .from("abonnements")
-    .insert({ user_id: qui.id, source: "web", formule, moyen: "sepa", statut: "en_attente", prix_cents: prix, email: qui.email, essai })
+    .insert({ user_id: qui.id, ...(pro ? { produit: "michel_pro", pro_client_id: pro.id } : {}), source: "web", formule, moyen: "sepa", statut: "en_attente", prix_cents: prix, email: qui.email, essai })
     .select("id")
     .single();
   if (error?.code === "23505") return reply(409, { error: "Souscription déjà en cours" }, origin);
@@ -392,7 +390,8 @@ async function souscrireSepa(qui: Membre, formule: Formule, body: any, origin: s
     console.error("MichelIA+ : abonnement non créé", error?.message);
     return reply(500, { error: "Abonnement indisponible" }, origin);
   }
-  const promo = await appliquerCode(abonnement.id, body?.code_promo);
+  // Pas de code promo pour Michel Pro.
+  const promo = pro ? ({} as { prix?: number; plein?: number | null; periodes?: number | null }) : await appliquerCode(abonnement.id, body?.code_promo);
   if ("refus" in promo) return reply(400, { error: "Code promo refusé", champ: "code_promo", raison: promo.refus }, origin);
   if (promo.prix !== undefined) prix = promo.prix;
   // Chaque SMS compte comme un essai de paiement (plafonds par compte, par adresse IP et global).
@@ -402,7 +401,7 @@ async function souscrireSepa(qui: Membre, formule: Formule, body: any, origin: s
     return reply(place === "erreur" ? 500 : 429, { error: "Trop d'essais" }, origin);
   }
 
-  const envoi = await envoyerCode(qui, abonnement.id, { iban, titulaire, telephone }, `MichelIA+, ${prixParPeriode(formule, prix, promo.plein, promo.periodes)}`, false);
+  const envoi = await envoyerCode(qui, abonnement.id, { iban, titulaire, telephone }, `${pro ? "Michel Pro" : "MichelIA+"}, ${pro ? `${eurosTexte(prix)} TTC par mois` : prixParPeriode(formule, prix, promo.plein, promo.periodes)}`, false);
   if (envoi !== "ok") {
     await echecSur(abonnement.id);
     return envoi === "sms" ? reply(502, { error: "SMS non envoyé", champ: "telephone" }, origin) : reply(500, { error: "Prélèvement indisponible" }, origin);
@@ -599,7 +598,7 @@ async function signerMandat(req: Request, qui: Membre, signature: any, origin: s
   if (!/^\d{6}$/.test(code) || !iban || !titulaire) return reply(400, { error: "Code invalide" }, origin);
   const { data: attente } = await admin
     .from("mandats_sepa_codes")
-    .select("id, abonnement_id, sel, code_empreinte, iban_empreinte, titulaire, telephone_masque, essais, expire_le, changement, abonnements!inner(statut, source, formule, prix_cents, prix_plein_cents, remise_periodes, essai, stancer_client)")
+    .select("id, abonnement_id, sel, code_empreinte, iban_empreinte, titulaire, telephone_masque, essais, expire_le, changement, abonnements!inner(statut, source, produit, formule, prix_cents, prix_plein_cents, remise_periodes, essai, stancer_client)")
     .eq("user_id", qui.id)
     .is("utilise_le", null)
     .order("created_at", { ascending: false })
@@ -634,7 +633,10 @@ async function signerMandat(req: Request, qui: Membre, signature: any, origin: s
   const prix = ab.prix_cents as number;
   const signeLe = new Date();
   const rum = nouvelleRum(abonnementId);
-  const libelleMandat = `${libelle(formule)}, ${prixParPeriode(formule, prix, ab.prix_plein_cents, ab.remise_periodes)}, prélevé à la date anniversaire de l'abonnement.`;
+  const produit = ab.produit === "michel_pro" ? "michel_pro" : "michelia_plus";
+  const libelleMandat = produit === "michel_pro"
+    ? `${libelle(formule, produit)}, ${eurosTexte(prix)} TTC par mois, prélevé à la date anniversaire de l'abonnement.`
+    : `${libelle(formule)}, ${prixParPeriode(formule, prix, ab.prix_plein_cents, ab.remise_periodes)}, prélevé à la date anniversaire de l'abonnement.`;
   const pdf = await pdfMandat({
     rum,
     titulaire,
@@ -680,7 +682,7 @@ async function signerMandat(req: Request, qui: Membre, signature: any, origin: s
   // Premier prélèvement, sur le mandat tout juste signé. Sans réponse nette, le cron le relance avec le
   // même identifiant (premierPrelevementSepa), donc jamais deux fois.
   const etat = await premierPrelevementSepa(
-    { id: abonnementId, formule, prix_cents: prix, essai: ab.essai, stancer_client: ab.stancer_client, stancer_sepa: sepaId },
+    { id: abonnementId, produit, formule, prix_cents: prix, essai: ab.essai, stancer_client: ab.stancer_client, stancer_sepa: sepaId },
     signeLe,
   );
   return reply(etat.etat === "inconnu" ? 500 : 200, etat, origin);
