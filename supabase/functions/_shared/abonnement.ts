@@ -429,6 +429,38 @@ export async function echecSur(abonnementId: number): Promise<void> {
   console.error("MichelIA+ : échec non compté (abonnement modifié sans arrêt)", abonnementId);
 }
 
+// Michel Pro : une recharge de messages payée par la carte enregistrée. Relit le paiement chez Stancer
+// (jamais sur la foi du navigateur), vérifie le montant, puis crédite les messages (pro_crediter_recharge,
+// une seule fois). Rejouable.
+export async function confirmerRecharge(paiementId: string): Promise<"paye" | "refuse" | "attente" | "inconnu"> {
+  if (!isCardPaymentId(paiementId)) return "inconnu";
+  const { data: r } = await admin.from("pro_recharges").select("id, montant_cents, statut").eq("paiement_id", paiementId).maybeSingle();
+  if (!r) return "inconnu";
+  if (r.statut === "paye") return "paye";
+  if (r.statut === "refuse") return "refuse";
+  const payment = await stancer("GET", `/v1/checkout/${paiementId}`);
+  if (!payment.ok || !payment.data) {
+    console.error("Michel Pro : recharge illisible", payment.status, safeError(payment.data));
+    return "attente";
+  }
+  if (Number(payment.data.amount) !== r.montant_cents || String(payment.data.currency ?? "").toLowerCase() !== "eur") {
+    console.error("Michel Pro : ALERTE montant de recharge inattendu", paiementId, payment.data.amount, r.montant_cents);
+    return "inconnu";
+  }
+  const statut = String(payment.data.status ?? "");
+  if (FAILED.includes(statut)) {
+    await admin.from("pro_recharges").update({ statut: "refuse" }).eq("id", r.id).eq("statut", "en_cours");
+    return "refuse";
+  }
+  if (!PAID.includes(statut)) return "attente";
+  const { error } = await admin.rpc("pro_crediter_recharge", { p_recharge: r.id });
+  if (error) {
+    console.error("Michel Pro : ALERTE recharge payée mais messages non crédités", r.id, error.message);
+    return "attente";
+  }
+  return "paye";
+}
+
 // Souscriptions sur le site jamais payées, plus vieilles que ageMs : supprimées, sauf celles dont le
 // premier paiement est encore en cours ou payé (la suppression emporterait son échéance).
 // Premier prélèvement d'un mandat SEPA signé chez Michel. L'identifiant unique dépend du jour de la

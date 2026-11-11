@@ -206,6 +206,20 @@
         ? "Abonnement résilié : vos messages restent disponibles jusqu'au " + fin + "."
         : "Abonnement actif" + (abo.derniers_chiffres ? " (carte se terminant par " + abo.derniers_chiffres + ")" : "") + ". Prochain prélèvement le " + fin + "." }));
       if (abo.statut === "impaye") cadre.appendChild(el("p", { class: "err", text: "Le dernier prélèvement a échoué : Michel réessaie dans quelques jours." }));
+      if (abo.statut === "actif" && abo.moyen === "carte") {
+        var brech = el("button", { class: "sec", text: "Racheter 1000 messages : 2,40 € TTC" });
+        brech.onclick = function () {
+          if (!confirm("Acheter 1000 messages pour 2,40 € TTC (2 € HT) ? Ils seront prélevés sur la carte de l'abonnement.")) return;
+          brech.disabled = true; msg.className = "mut"; msg.textContent = "Paiement en cours…";
+          payer({ pro_recharger: client.id }).then(function (d) {
+            if (d.etat === "paye") return tableau(user);
+            msg.className = d.etat === "refuse" ? "err" : "mut";
+            msg.textContent = d.etat === "refuse" ? "La carte a été refusée." : "Paiement en cours de confirmation : rechargez la page dans un instant.";
+            brech.disabled = false;
+          }).catch(function (e) { ko(e); brech.disabled = false; });
+        };
+        cadre.appendChild(el("div", { class: "row" }, [brech]));
+      }
       if (abo.statut !== "resilie") {
         var bres = el("button", { class: "sec", text: "Résilier" });
         bres.onclick = function () {

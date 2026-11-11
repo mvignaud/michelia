@@ -21,7 +21,7 @@
 // Mêmes garde-fous que le comptoir : Turnstile à chaque carte et plafonds d'essais (comptoir_reserver).
 import "../_shared/sentry.ts";
 import { admin, cleanCard, isCardPaymentId, isPaymentIntentId, stancer, stancerConfigured, stancerCustomer, stancerTest } from "../_shared/stancer.ts";
-import { abandonnerSepa, AUTH_FAILED, confirmerEcheance, confirmerSepa, echecSur, echeanceOfferte, FAILED, finDePeriode, type Formule, isSepaId, libelle, menageEnAttente, MONTANT_VERIF, premierPrelevementSepa, prixDe, prixPro, safeError } from "../_shared/abonnement.ts";
+import { abandonnerSepa, AUTH_FAILED, confirmerEcheance, confirmerSepa, echecSur, echeanceOfferte, confirmerRecharge, FAILED, finDePeriode, type Formule, isSepaId, libelle, menageEnAttente, MONTANT_VERIF, premierPrelevementSepa, prixDe, prixPro, safeError } from "../_shared/abonnement.ts";
 import { CREANCIER, envoyerCourrier, mandatSigne } from "../_shared/courriers.ts";
 import { base64, cleanIban, cleanMobile, cleanTitulaire, empreinte, envoyerSms, masquerTelephone, memeEmpreinte, nouveauCode, nouvelleRum, pdfMandat, smsConfigure } from "../_shared/mandat.ts";
 import { corsHeaders, origineRefusee } from "../_shared/cors.ts";
@@ -82,6 +82,7 @@ Deno.serve(async (req) => {
   // Résilier marche toujours, même si l'abonnement a été refermé entre-temps.
   if (body?.resilier === true) return resilier(qui, origin);
   if (typeof body?.pro_resilier === "string") return resilierPro(qui, body.pro_resilier, origin);
+  if (typeof body?.pro_recharger === "string") return rechargerPro(qui, body.pro_recharger, origin);
   if (body?.reprendre === true) return reprendre(qui, body, origin);
 
   // Michel Pro : souscription par carte du propriétaire du client pro (ouverture : app_config pro_paiement_actif).
@@ -129,6 +130,65 @@ async function souscrirePro(req: Request, qui: Membre, body: any, origin: string
   const { data: accepte } = await admin.from("pro_acceptations").select("id").eq("client_id", client.id).eq("version", version ?? "").limit(1);
   if (!accepte?.length) return reply(409, { error: "Conditions générales à accepter d'abord", raison: "cgv" }, origin);
   return souscrire(req, qui, "mois", body, origin, { id: client.id, nom: facturation.raison_sociale || client.nom });
+}
+
+// Michel Pro : recharge de messages, payée par la carte déjà enregistrée de l'abonnement (jamais de carte
+// saisie ici). Réservée aux abonnements actifs payés par carte.
+async function rechargerPro(qui: Membre, clientId: string, origin: string | null): Promise<Response> {
+  if (!stancerConfigured()) return reply(500, { error: "Paiement non configuré" }, origin);
+  const { data: client } = await admin.from("pro_clients").select("id").eq("id", clientId).eq("owner", qui.id).maybeSingle();
+  if (!client) return reply(404, { error: "Client pro inconnu" }, origin);
+  const { data: ab } = await admin.from("abonnements").select("id, stancer_carte, stancer_client")
+    .eq("pro_client_id", client.id).eq("produit", "michel_pro").eq("moyen", "carte").eq("statut", "actif")
+    .gt("fin_periode", new Date().toISOString()).limit(1).maybeSingle();
+  if (!ab?.stancer_carte) return reply(409, { error: "Une recharge demande un abonnement actif payé par carte" }, origin);
+  let pack = { messages: 0, prix_cents: 0 };
+  try {
+    pack = JSON.parse((await config("michel_pro_recharge")) ?? "{}");
+  } catch {
+    // pack illisible : refusé plus bas
+  }
+  if (!Number.isInteger(pack.messages) || pack.messages <= 0 || !Number.isInteger(pack.prix_cents) || pack.prix_cents <= 0) {
+    return reply(500, { error: "Recharge indisponible" }, origin);
+  }
+  // Au plus 5 recharges par jour et par client, une seule à la fois : un double clic ne paie pas deux fois.
+  const hier = new Date(Date.now() - 86_400_000).toISOString();
+  const { count } = await admin.from("pro_recharges").select("id", { count: "exact", head: true }).eq("client_id", client.id).gte("created_at", hier);
+  if ((count ?? 0) >= 5) return reply(429, { error: "Trop de recharges aujourd'hui" }, origin);
+  const { data: enCours } = await admin.from("pro_recharges").select("id").eq("client_id", client.id).eq("statut", "en_cours")
+    .gte("created_at", new Date(Date.now() - 300_000).toISOString()).limit(1);
+  if (enCours?.length) return reply(409, { error: "Une recharge est déjà en cours" }, origin);
+
+  const numeroRecu = await prochainNumeroRecu();
+  const { data: recharge, error } = await admin.from("pro_recharges")
+    .insert({ client_id: client.id, messages: pack.messages, montant_cents: pack.prix_cents, numero_recu: numeroRecu }).select("id").single();
+  if (error || !recharge) {
+    console.error("Michel Pro : recharge non créée", error?.message);
+    return reply(500, { error: "Recharge indisponible" }, origin);
+  }
+  // Paiement à l'initiative du marchand sur la carte enregistrée, sans 3D Secure (comme les échéances).
+  const res = await stancer("POST", "/v1/checkout/", {
+    amount: pack.prix_cents,
+    currency: "eur",
+    description: `Michel Pro : ${pack.messages} messages`,
+    unique_id: `rech_${recharge.id}`,
+    ...(numeroRecu ? { order_id: numeroRecu } : {}),
+    ...(ab.stancer_client ? { customer: ab.stancer_client } : {}),
+    card: ab.stancer_carte,
+    capture: true,
+  });
+  const paymentId = res.data?.id;
+  if (!res.ok || !isCardPaymentId(paymentId)) {
+    console.error(res.status >= 500 ? "Michel Pro : ALERTE recharge sans réponse nette, à vérifier chez Stancer" : "Michel Pro : recharge refusée", recharge.id, res.status, safeError(res.data));
+    if (res.status < 500) await admin.from("pro_recharges").update({ statut: "refuse" }).eq("id", recharge.id).eq("statut", "en_cours");
+    return reply(200, { etat: res.status >= 500 ? "attente" : "refuse" }, origin);
+  }
+  const { error: noteErr } = await admin.from("pro_recharges").update({ paiement_id: paymentId }).eq("id", recharge.id);
+  if (noteErr) {
+    console.error("Michel Pro : ALERTE paiement de recharge non noté, à rembourser à la main", paymentId, noteErr.message);
+    return reply(500, { error: "Recharge indisponible" }, origin);
+  }
+  return reply(200, { etat: await confirmerRecharge(paymentId) }, origin);
 }
 
 // Résilier Michel Pro : le droit court jusqu'à la fin de la période payée.

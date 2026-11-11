@@ -12,7 +12,7 @@
 // dépend de l'abonnement, de la période et du nombre d'échecs, et Stancer refuse un doublon.
 import "../_shared/sentry.ts";
 import { admin, stancer, stancerConfigured } from "../_shared/stancer.ts";
-import { abandonnerSepa, confirmerEcheance, confirmerSepa, echecSur, echeanceOfferte, finDePeriode, finirRemise, type Formule, libelle, menageEnAttente, relireSepa, remiseFinie, reprendrePremiersSepa, safeError } from "../_shared/abonnement.ts";
+import { abandonnerSepa, confirmerEcheance, confirmerRecharge, confirmerSepa, echecSur, echeanceOfferte, finDePeriode, finirRemise, type Formule, libelle, menageEnAttente, relireSepa, remiseFinie, reprendrePremiersSepa, safeError } from "../_shared/abonnement.ts";
 import { reprendreEvenements, synchroniserEko } from "../_shared/abonnement-eko.ts";
 
 const PAR_PASSAGE = 20;
@@ -69,6 +69,11 @@ Deno.serve(async (req) => {
     console.error("MichelIA+ : abonnements illisibles", error.message);
     return json(500, { error: "Base illisible" });
   }
+
+  // Michel Pro : recharges de messages payées mais pas encore comptées (réponse de Stancer en retard).
+  const { data: recharges } = await admin.from("pro_recharges").select("paiement_id").eq("statut", "en_cours")
+    .not("paiement_id", "is", null).lt("created_at", new Date(Date.now() - 120_000).toISOString()).limit(20);
+  for (const r of recharges ?? []) await confirmerRecharge(r.paiement_id as string);
 
   let preleves = 0;
   for (const a of dus ?? []) {

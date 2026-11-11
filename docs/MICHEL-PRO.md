@@ -42,3 +42,10 @@ Les passes E-KO (`synchroniserEko`) tournent pour chaque produit, avec leurs pro
 - Le tiers E-KO est une `ENTREPRISE` (raison sociale, SIRET + SIREN, n° de TVA intracom, adresse, `assujetti_tva`) ; la TVA des factures (20 % ou autoliquidation) est déterminée par E-KO : Michel ne force aucun taux.
 - Une fois l'abonnement dans E-KO, c'est E-KO qui facture et prélève ; Michel suit ses webhooks (même `eko-webhook`).
 - Les alertes e-mail restent celles de MichelIA+ (triggers limités par `produit`).
+
+## Recharges de messages (étape 4)
+
+- Réglage `michel_pro_recharge` : `{"messages": 1000, "prix_cents": 240}` (2,40 € TTC = 2 € HT). Table `pro_recharges`.
+- Action `pro_recharger` de `michelia-plus` : paiement à l'initiative du marchand sur la carte enregistrée de l'abonnement (sans 3D Secure), réservé aux abonnements `actif` payés par carte ; une recharge à la fois, 5 par jour au plus. `confirmerRecharge` relit le paiement chez Stancer, vérifie le montant puis crédite les messages (`pro_crediter_recharge`, une seule fois). Le cron relit les recharges restées en cours.
+- Les messages de recharge ne servent qu'après les 1000 messages inclus du mois.
+- Pas encore : la facture E-KO de chaque recharge (la TVA B2B demande de laisser E-KO la déterminer ; à tester).
