@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Assistant</title>
+<style>
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;background:#fff;color:#222;display:flex;flex-direction:column}
+header{padding:12px 14px;color:#fff;font-weight:700}
+#fil{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
+.m{max-width:85%;padding:8px 12px;border-radius:14px;white-space:pre-wrap;word-break:break-word}
+.u{align-self:flex-end;background:#eee}.a{align-self:flex-start;background:#f7efe6}
+form{display:flex;gap:6px;padding:10px;border-top:1px solid #ddd}
+input{flex:1;padding:10px;border:1px solid #ccc;border-radius:10px;font:inherit;min-width:0}
+button{border:0;border-radius:10px;padding:0 14px;color:#fff;font:inherit;font-weight:700;cursor:pointer}
+button:disabled{opacity:.5}
+small{display:block;text-align:center;color:#888;padding:0 8px 8px;font-size:11px}
+#cap{display:flex;justify-content:center}
+</style></head><body>
+<header id="tete">Une question ?</header>
+<div id="fil"><div class="m a">Bonjour ! Je suis l'assistant de ce site (une IA). Posez-moi votre question.</div></div>
+<div id="cap"></div>
+<form id="f"><input id="q" maxlength="1500" placeholder="Votre question" autocomplete="off"><button id="b">Envoyer</button></form>
+<small>Réponses générées par une IA, elles peuvent comporter des erreurs.</small>
+<script>
+(function () {
+  var p = new URLSearchParams(location.search);
+  var cle = p.get("cle") || "";
+  var coul = /^#[0-9a-fA-F]{3,6}$/.test(p.get("c") || "") ? p.get("c") : "#8a2f1d";
+  document.getElementById("tete").style.background = coul;
+  document.getElementById("b").style.background = coul;
+  // Site qui nous affiche : le vrai parent (ancestorOrigins) ou, à défaut, le référent.
+  var parent = (location.ancestorOrigins && location.ancestorOrigins[0]) || document.referrer || "";
+  var fil = document.getElementById("fil"), q = document.getElementById("q"), b = document.getElementById("b");
+  var historique = [], reglages = null, jeton = "", widgetId = null;
+  function bulle(role, texte) {
+    var d = document.createElement("div");
+    d.className = "m " + (role === "user" ? "u" : "a");
+    d.textContent = texte;
+    fil.appendChild(d); fil.scrollTop = fil.scrollHeight;
+  }
+  fetch("/appli.json").then(function (r) { return r.json(); }).then(function (r) {
+    reglages = r;
+    if (r.turnstileSiteKey) {
+      var s = document.createElement("script");
+      s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+      s.onload = function () {
+        widgetId = turnstile.render("#cap", { sitekey: r.turnstileSiteKey, size: "flexible", callback: function (t) { jeton = t; } });
+      };
+      document.head.appendChild(s);
+    }
+  });
+  document.getElementById("f").onsubmit = function (e) {
+    e.preventDefault();
+    var texte = q.value.trim();
+    if (!texte || !reglages) return;
+    if (reglages.turnstileSiteKey && !jeton) { bulle("assistant", "Un instant, vérification en cours…"); return; }
+    q.value = ""; b.disabled = true;
+    bulle("user", texte);
+    historique.push({ role: "user", content: texte });
+    fetch(reglages.supabaseUrl + "/functions/v1/pro-chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", apikey: reglages.supabaseAnonKey },
+      body: JSON.stringify({ cle: cle, messages: historique, token: jeton, parent: parent })
+    }).then(function (r) { return r.json().catch(function () { return {}; }); }).then(function (d) {
+      var rep = d.reponse || d.erreur || "Une erreur est survenue.";
+      bulle("assistant", rep);
+      if (d.reponse) historique.push({ role: "assistant", content: d.reponse });
+    }).catch(function () { bulle("assistant", "Connexion impossible, réessayez."); })
+      .then(function () {
+        b.disabled = false; q.focus();
+        if (widgetId !== null && window.turnstile) { jeton = ""; turnstile.reset(widgetId); }
+      });
+  };
+})();
+</script></body></html>

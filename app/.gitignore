@@ -49,3 +49,4 @@ assets/brand/out/
 
 # Firebase (appli Android) : variable EAS de type fichier GOOGLE_SERVICES_JSON, pas dans le dépôt public
 google-services.json
+dist-pro/
