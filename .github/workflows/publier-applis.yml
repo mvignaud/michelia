@@ -1,6 +1,7 @@
 # Publier les applis sans le Mac : build EAS (profil production) puis envoi aux stores.
 # Se lance à la main : GitHub > Actions > « Publier les applis » > Run workflow (choisir l'application : Michel IA ou E-KO RIP).
 # Avant : préparer et fusionner les notes (npm run notes-stores, voir docs/PUBLIER-UNE-VERSION.md).
+# EKO_APPS_READ_TOKEN : jeton en lecture seule sur eko-apps (privé), pour tpv et generique.
 # Secrets du dépôt (Settings > Secrets and variables > Actions), jamais dans le code :
 #   EXPO_TOKEN                 jeton expo.dev (Account settings > Access tokens)
 #   ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8   clé d'API App Store Connect (rôle App Manager)
@@ -11,9 +12,9 @@ on:
   workflow_dispatch:
     inputs:
       application:
-        description: Application (michelia = Michel IA, rip = E-KO RIP, code pris sur la branche main d'eko-rip-center)
+        description: Application (michelia = Michel IA, rip = E-KO RIP, tpv et generique = apps natives de l'ERP ; code pris sur la branche main de leur dépôt)
         type: choice
-        options: [michelia, rip]
+        options: [michelia, rip, tpv, generique]
         default: michelia
       plateforme:
         description: Plateforme
@@ -42,10 +43,10 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: ${{ inputs.application == 'rip' && 'rip/clients/mobile' || 'app' }}
+        working-directory: ${{ inputs.application == 'michelia' && 'app' || (inputs.application == 'rip' && 'rip/clients/mobile' || format('apps-repo/apps/{0}', inputs.application)) }}
     steps:
       - uses: actions/checkout@v4
-        if: inputs.application != 'rip'
+        if: inputs.application == 'michelia'
       # E-KO RIP : dépôt public, jamais d'autre branche que main. Mêmes secrets que Michel IA.
       - uses: actions/checkout@v4
         if: inputs.application == 'rip'
@@ -53,12 +54,25 @@ jobs:
           repository: mvignaud/eko-rip-center
           ref: main
           path: rip
+      # Apps natives de l'ERP : dépôt privé (jeton de lecture seule EKO_APPS_READ_TOKEN), monorepo npm.
+      - uses: actions/checkout@v4
+        if: inputs.application == 'tpv' || inputs.application == 'generique'
+        with:
+          repository: mvignaud/eko-apps
+          ref: main
+          path: apps-repo
+          token: ${{ secrets.EKO_APPS_READ_TOKEN }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: ${{ inputs.application == 'rip' && 'rip/clients/mobile/package-lock.json' || 'app/package-lock.json' }}
+          cache-dependency-path: ${{ inputs.application == 'michelia' && 'app/package-lock.json' || (inputs.application == 'rip' && 'rip/clients/mobile/package-lock.json' || 'apps-repo/package-lock.json') }}
       - run: npm ci
+        if: inputs.application == 'michelia' || inputs.application == 'rip'
+      # Monorepo : installation à la racine (workspaces).
+      - run: npm ci
+        if: inputs.application == 'tpv' || inputs.application == 'generique'
+        working-directory: apps-repo
 
       # Clés des stores dans des fichiers temporaires (jamais commités : le runner est jeté après).
       - name: Clés des stores
