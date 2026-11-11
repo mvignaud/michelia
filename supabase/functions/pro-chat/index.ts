@@ -10,6 +10,9 @@ import { claude } from "../_shared/claude.ts";
 import type { Message } from "../_shared/deepseek.ts";
 
 const TURNSTILE_SECRET_KEY = Deno.env.get("TURNSTILE_SECRET_KEY") ?? "";
+// Le chat s'affiche dans un cadre hébergé ici (pro.michel.beer) : le navigateur envoie alors NOTRE origine,
+// et le site du client est annoncé dans « parent » (ancestorOrigins / référent du cadre).
+const HOTE_CADRE = (Deno.env.get("PRO_FRAME_HOST") ?? "pro.michel.beer").toLowerCase();
 const MAX_MESSAGES = 12;
 const MAX_CARACTERES = 1500;
 
@@ -98,7 +101,7 @@ Deno.serve(async (req) => {
     .eq("cle_site", cle)
     .maybeSingle();
   // Même réponse pour une clé inconnue, un client coupé ou un mauvais domaine : on ne révèle rien.
-  if (!client || !client.actif || !domaineAutorise(hote(origin), client.domaines ?? [])) {
+  if (!client || !client.actif || !domaineAutorise(hote(origin) === HOTE_CADRE ? hote(typeof corps?.parent === "string" ? corps.parent : null) : hote(origin), client.domaines ?? [])) {
     return json(403, { erreur: "Ce site n'est pas autorisé." }, null);
   }
 
