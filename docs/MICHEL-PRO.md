@@ -54,3 +54,9 @@ Les passes E-KO (`synchroniserEko`) tournent pour chaque produit, avec leurs pro
 
 - Chaque recharge payée est facturée dans E-KO (facture émise puis réglée par le paiement Stancer, TVA 20 %, compte 706000) par la passe E-KO de Michel Pro, sur le tiers de l'abonnement. Colonnes `pro_recharges.eko_*` ; actif seulement avec `michel_pro_eko_actif`.
 - L'abonnement est refusé aux entreprises dont le pays de facturation n'est pas `FR` : les prix sont TTC à 20 %, et l'autoliquidation (TTC = HT) fausserait le montant prélevé. À lever quand E-KO et Michel se seront mis d'accord sur le montant facturé aux entreprises de l'UE.
+
+## Site public (étape 7)
+- `app/scripts/pro-pages.mjs` génère au build (`npm run build:pro`) l'accueil vendeur, `/tarifs`, `/installer` et les guides WordPress, Wix, Shopify, Prestashop, plus `sitemap.xml` et `robots.txt`. En-tête, pied de page, canonical, aperçus de partage et données structurées (produit, offre, FAQ, fil d'Ariane) sont communs.
+- Les prix sont dans la constante `PRIX` du script : les changer aussi dans `app_config.michel_pro_prix` (et la page d'accueil de michel.beer si besoin).
+- On n'annonce que ce qui existe : sources = site, FAQ, textes (pas de PDF/Word, de plugin ni d'essai gratuit). Abonnement annoncé « entreprises établies en France ».
+- `/espace`, `/chat` restent en noindex par en-tête (pas de Disallow, sinon le noindex n'est pas lu). Après mise en ligne : donner `https://pro.michel.beer/sitemap.xml` à la Search Console.
