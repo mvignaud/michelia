@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 520" width="640" height="520" role="img" aria-label="Un site web avec la bulle de Michel en bas à droite, qui répond à un visiteur">
+<rect width="640" height="520" fill="#F6EAD6"/>
+<path d="M0 430c110-40 220-40 330-10s200 20 310-20v120H0z" fill="#A3B06B"/>
+<rect x="40" y="40" width="560" height="390" rx="22" fill="#fff" stroke="#2B2420" stroke-opacity=".15" stroke-width="2"/>
+<path d="M40 62a22 22 0 0 1 22-22h516a22 22 0 0 1 22 22v28H40z" fill="#F0E2CB"/>
+<circle cx="68" cy="65" r="7" fill="#7A2E1D"/><circle cx="90" cy="65" r="7" fill="#D9A441"/><circle cx="112" cy="65" r="7" fill="#7E8F4E"/>
+<rect x="150" y="55" width="300" height="20" rx="10" fill="#fff"/>
+<rect x="70" y="120" width="230" height="22" rx="11" fill="#2B2420" opacity=".85"/>
+<rect x="70" y="160" width="330" height="12" rx="6" fill="#2B2420" opacity=".18"/>
+<rect x="70" y="182" width="290" height="12" rx="6" fill="#2B2420" opacity=".18"/>
+<rect x="70" y="204" width="310" height="12" rx="6" fill="#2B2420" opacity=".18"/>
+<rect x="70" y="240" width="120" height="38" rx="19" fill="#7A2E1D"/>
+<rect x="430" y="120" width="140" height="110" rx="14" fill="#D9A441" opacity=".55"/>
+<rect x="250" y="250" width="320" height="150" rx="18" fill="#FBF4E8" stroke="#2B2420" stroke-opacity=".2" stroke-width="2"/>
+<rect x="268" y="268" width="210" height="34" rx="17" fill="#EADFCB"/>
+<text x="373" y="291" text-anchor="middle" font-family="system-ui,Segoe UI,sans-serif" font-size="15" fill="#2B2420">Vous livrez le dimanche ?</text>
+<rect x="268" y="316" width="284" height="64" rx="18" fill="#7A2E1D"/>
+<text x="410" y="342" text-anchor="middle" font-family="system-ui,Segoe UI,sans-serif" font-size="15" fill="#FBF4E8">Pas le dimanche : livraison du lundi</text>
+<text x="410" y="364" text-anchor="middle" font-family="system-ui,Segoe UI,sans-serif" font-size="15" fill="#FBF4E8">au samedi, avant 18 h.</text>
+<circle cx="565" cy="430" r="52" fill="#D9A441" stroke="#fff" stroke-width="6"/>
+<g transform="translate(565 438) scale(0.125) translate(-512 -560)"><path fill="#FBF4E8" d="M512 372c150 0 250 92 250 222 0 130-100 220-250 220-34 0-66-5-95-14l-92 56c-14 9-30-5-24-20l30-74c-44-40-69-98-69-168 0-130 100-222 250-222z"/>
+<circle cx="398" cy="652" r="34" fill="#E08A6E" opacity=".35"/>
+<circle cx="626" cy="652" r="34" fill="#E08A6E" opacity=".35"/>
+<g stroke="#2B2420" stroke-width="30" stroke-linecap="round" fill="none"><path d="M398 528l78 22"/><path d="M626 528l-78 22"/></g>
+<circle cx="446" cy="590" r="17" fill="#2B2420"/>
+<circle cx="578" cy="590" r="17" fill="#2B2420"/>
+<path fill="#2B2420" d="M512 664c-30-16-78-22-118-4-26 12-44 34-50 58-4 14 12 22 22 12 22-20 52-26 82-16 26 9 46 12 64 4 18 8 38 5 64-4 30-10 60-4 82 16 10 10 26 2 22-12-6-24-24-46-50-58-40-18-88-12-118 4z"/>
+<ellipse cx="512" cy="636" rx="40" ry="36" fill="#E08A6E"/>
+<ellipse cx="500" cy="624" rx="12" ry="9" fill="#fff" opacity=".35"/><path d="M520 298c4-24 18-40 34-44" stroke="#2B2420" stroke-width="16" stroke-linecap="round" fill="none"/><path fill="#2B2420" d="M268 440c-10-70 50-130 160-148 120-20 250 4 330 58 34 23 46 52 32 70-10 12-30 14-52 10-150-24-300-26-440 22-16 4-28 2-30-12z"/></g>
+</svg>
