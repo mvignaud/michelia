@@ -356,7 +356,7 @@ async function souscrireSepa(qui: Membre, formule: Formule, body: any, origin: s
   if (!titulaire) return reply(400, { error: "Titulaire invalide", champ: "titulaire" }, origin);
   if (!telephone) return reply(400, { error: "Mobile invalide", champ: "telephone" }, origin);
   if (!smsConfigure()) {
-    console.error("MichelIA+ : ALERTE secrets Twilio manquants, prélèvement impossible");
+    console.error("MichelIA+ : ALERTE secrets SMS manquants, prélèvement impossible");
     return reply(503, { error: "Prélèvement indisponible" }, origin);
   }
   const vivantQ = admin.from("abonnements").select("id").in("statut", ["actif", "impaye", "resilie"]).limit(1);
@@ -465,7 +465,7 @@ async function changerCompte(qui: Membre, body: any, origin: string | null): Pro
   if (!titulaire) return reply(400, { error: "Titulaire invalide", champ: "titulaire" }, origin);
   if (!telephone) return reply(400, { error: "Mobile invalide", champ: "telephone" }, origin);
   if (!smsConfigure()) {
-    console.error("MichelIA+ : ALERTE secrets Twilio manquants, changement de compte impossible");
+    console.error("MichelIA+ : ALERTE secrets SMS manquants, changement de compte impossible");
     return reply(503, { error: "Prélèvement indisponible" }, origin);
   }
   const ab = await abonnementVivant(qui.id);

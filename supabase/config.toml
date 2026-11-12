@@ -103,3 +103,8 @@ verify_jwt = false
 [functions.pro-sources]
 # Appelée depuis l'espace pro avec le JWT du professionnel ; le propriétaire de l'espace est revérifié dans la fonction.
 verify_jwt = true
+
+[functions.sms-hook]
+# Appelée par Supabase Auth (Send SMS Hook), sans JWT : l'authenticité vient de la signature
+# Standard Webhooks (webhook-signature), vérifiée dans la fonction avec SMS_HOOK_SECRET.
+verify_jwt = false

@@ -82,12 +82,15 @@ Tous les e-mails de Michel partent par SMTP2GO : ceux du compte (Supabase Auth, 
 
 Le portrait des e-mails est servi par le site (`app/public/email/michel.png`).
 
-## Connexion par SMS (Twilio)
+## Connexion par SMS (OVH)
 
-1. Supabase > Authentication > Sign In / Providers > Phone : activer, fournisseur Twilio, puis saisir l'Account SID, l'Auth Token (seulement là) et le Message Service SID.
-2. Texte du SMS : `Miladiou, ton code MichelIA : {{ .Code }}. Le donne à personne, même pas au cousin Jeannot.`
-3. Twilio > Messaging > Settings > Geo permissions : n'autoriser que la France (et les pays voulus), contre la fraude au « SMS pumping ».
-4. Le captcha Turnstile protège déjà l'envoi des codes. Rate Limits : garder un plafond bas de SMS par heure.
+Supabase ne connaît pas OVH : il passe par le « Send SMS Hook », qui appelle la fonction `sms-hook`, laquelle envoie le SMS par l'API OVH (`_shared/mandat.ts`, même code que le mandat SEPA).
+
+1. Secrets des Edge Functions : `OVH_APP_KEY`, `OVH_APP_SECRET`, `OVH_CONSUMER_KEY` (application API avec droits `/sms/*` seulement), `OVH_SMS_SERVICE` (nom du compte SMS), `OVH_SMS_SENDER` (`MICHELBEER`, validé chez OVH), `SMS_HOOK_SECRET`.
+2. Déployer `sms-hook` (verify_jwt false, la signature fait foi).
+3. Supabase > Authentication > Hooks > Send SMS : activer, type HTTPS, URL `https://<projet>.supabase.co/functions/v1/sms-hook`, générer le secret et le poser dans `SMS_HOOK_SECRET`. Le texte du SMS est dans la fonction (plus dans le tableau de bord). Dans Sign In / Providers > Phone, le fournisseur reste « activé » mais n'est plus utilisé tant que le hook est actif.
+4. Le captcha Turnstile protège l'envoi des codes. Rate Limits : garder un plafond bas de SMS par heure (c'est la protection contre le « SMS pumping »). OVH : ne pas autoriser de destinations inutiles.
+5. Retour arrière : désactiver le hook (Supabase repasse sur Twilio) et, pour le mandat, `SMS_FOURNISSEUR=twilio`.
 
 ## Relier plusieurs connexions
 
