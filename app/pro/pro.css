@@ -27,3 +27,26 @@ ul.src li{display:flex;justify-content:space-between;gap:8px;padding:8px 0;borde
 
 /* Cases à cocher : taille normale (le style des champs les étirait sur toute la ligne) */
 input[type=checkbox]{width:auto;flex:none;padding:0;margin:4px 0 0;accent-color:var(--acc)}
+
+/* Pages publiques : navigation, accueil vendeur, tarifs, FAQ */
+.haut{border-bottom:1px solid var(--bd);background:var(--card)}
+.haut nav{max-width:860px;margin:0 auto;padding:12px 16px;display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+.haut a{text-decoration:none;font-weight:600}
+.haut .marque{font-family:Georgia,"Fraunces",serif;font-size:1.2rem;margin-right:auto}
+.haut .btn-nav{background:var(--acc);color:#fff;border-radius:10px;padding:8px 14px}
+@media (prefers-color-scheme:dark){.haut .btn-nav{color:#1b1612}}
+.hero{padding:24px 0 8px}
+.hero h1{font-size:2.3rem}
+.chapo{font-size:1.15rem}
+.btn.sec,button.sec{background:var(--acc2);color:var(--fg)}
+.grille{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;margin:12px 0}
+@media (max-width:600px){.grille{grid-template-columns:1fr}.haut nav{gap:12px}}
+.grille .card{margin:0}
+.prix .gros{font-size:2rem;font-weight:700;margin:.2em 0}
+.prix ul{padding-left:1.1em}
+.etapes li{margin:.6em 0}
+.faq details{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:10px 14px;margin:8px 0}
+.faq summary{cursor:pointer;font-weight:600}
+.liens li{margin:.5em 0}
+pre{background:var(--acc2);padding:12px;border-radius:10px;overflow-x:auto;white-space:pre-wrap;word-break:break-all}
+.bas{max-width:860px;margin:0 auto;padding:16px 16px 48px;color:var(--mut);font-size:.9rem}
