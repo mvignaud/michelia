@@ -1,5 +1,5 @@
 // Mandat de prélèvement SEPA signé chez Michel (MichelIA+ sur le site) : l'IBAN est tapé dans notre
-// formulaire, Michel envoie un code par SMS (Twilio), et la personne signe en le recopiant. Le mandat
+// formulaire, Michel envoie un code par SMS (OVH), et la personne signe en le recopiant. Le mandat
 // signé (PDF) part chez Stancer avec l'IBAN, est gardé dans le stockage privé « mandats » et envoyé à
 // la personne par e-mail. L'IBAN complet ne va jamais en base ni dans les journaux : seulement ses
 // 4 derniers caractères, et une empreinte le temps de la signature. Voir docs/MICHELIA-PLUS.md.
@@ -67,14 +67,74 @@ export function memeEmpreinte(a: string, b: string): boolean {
   return diff === 0;
 }
 
+// SMS : OVH par défaut. SMS_FOURNISSEUR=twilio remet l'ancien fournisseur (retour arrière, le temps de la bascule).
+const FOURNISSEUR = (Deno.env.get("SMS_FOURNISSEUR") ?? "ovh").toLowerCase();
+const OVH_APP_KEY = Deno.env.get("OVH_APP_KEY") ?? "";
+const OVH_APP_SECRET = Deno.env.get("OVH_APP_SECRET") ?? "";
+const OVH_CONSUMER_KEY = Deno.env.get("OVH_CONSUMER_KEY") ?? "";
+const OVH_SMS_SERVICE = Deno.env.get("OVH_SMS_SERVICE") ?? "";
+const OVH_SMS_SENDER = Deno.env.get("OVH_SMS_SENDER") ?? "";
 const TWILIO_ACCOUNT_SID = Deno.env.get("TWILIO_ACCOUNT_SID") ?? "";
 const TWILIO_AUTH_TOKEN = Deno.env.get("TWILIO_AUTH_TOKEN") ?? "";
 const TWILIO_FROM = Deno.env.get("TWILIO_FROM") ?? "";
-export const smsConfigure = () => !!(TWILIO_ACCOUNT_SID && TWILIO_AUTH_TOKEN && TWILIO_FROM);
+export const smsConfigure = () =>
+  FOURNISSEUR === "twilio"
+    ? !!(TWILIO_ACCOUNT_SID && TWILIO_AUTH_TOKEN && TWILIO_FROM)
+    : !!(OVH_APP_KEY && OVH_APP_SECRET && OVH_CONSUMER_KEY && OVH_SMS_SERVICE && OVH_SMS_SENDER);
 
-// Envoie un SMS par Twilio ; false si Twilio refuse (l'appelant le dit à la personne).
+async function sha1Hex(texte: string): Promise<string> {
+  const h = await crypto.subtle.digest("SHA-1", new TextEncoder().encode(texte));
+  return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+// Envoie un SMS ; false si le fournisseur refuse (l'appelant le dit à la personne). Le numéro n'est jamais journalisé.
 export async function envoyerSms(to: string, texte: string): Promise<boolean> {
   if (!smsConfigure()) return false;
+  return FOURNISSEUR === "twilio" ? await smsTwilio(to, texte) : await smsOvh(to, texte);
+}
+
+// API OVH : requête signée (SHA1 de secret+clé de consommateur+méthode+URL+corps+heure du serveur OVH).
+async function smsOvh(to: string, texte: string): Promise<boolean> {
+  const base = "https://eu.api.ovh.com/1.0";
+  const url = `${base}/sms/${encodeURIComponent(OVH_SMS_SERVICE)}/jobs`;
+  const heureRes = await fetch(`${base}/auth/time`).catch(() => null);
+  const heure = heureRes?.ok ? String(await heureRes.text()).trim() : "";
+  if (!/^\d+$/.test(heure)) {
+    console.error("SMS : heure OVH indisponible", heureRes?.status ?? "réseau");
+    return false;
+  }
+  // Un code de sécurité n'est pas du démarchage : pas de mention STOP, envoi prioritaire, sans réponse possible.
+  const corps = JSON.stringify({
+    charset: "UTF-8",
+    message: texte,
+    receivers: [to],
+    sender: OVH_SMS_SENDER,
+    senderForResponse: false,
+    noStopClause: true,
+    priority: "high",
+  });
+  const signature = "$1$" + await sha1Hex([OVH_APP_SECRET, OVH_CONSUMER_KEY, "POST", url, corps, heure].join("+"));
+  const res = await fetch(url, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Ovh-Application": OVH_APP_KEY,
+      "X-Ovh-Consumer": OVH_CONSUMER_KEY,
+      "X-Ovh-Timestamp": heure,
+      "X-Ovh-Signature": signature,
+    },
+    body: corps,
+  }).catch(() => null);
+  const data = await res?.json().catch(() => null);
+  // OVH répond 200 avec les destinataires invalides listés à part.
+  if (!res?.ok || (Array.isArray(data?.invalidReceivers) && data.invalidReceivers.length) || !(Array.isArray(data?.ids) && data.ids.length)) {
+    console.error("SMS : OVH a refusé", res?.status ?? "réseau", String(data?.message ?? "").replace(/\+?\d{6,}/g, "…").slice(0, 160));
+    return false;
+  }
+  return true;
+}
+
+async function smsTwilio(to: string, texte: string): Promise<boolean> {
   const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(TWILIO_ACCOUNT_SID)}/Messages.json`, {
     method: "POST",
     headers: { Authorization: `Basic ${btoa(`${TWILIO_ACCOUNT_SID}:${TWILIO_AUTH_TOKEN}`)}` },

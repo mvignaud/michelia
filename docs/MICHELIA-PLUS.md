@@ -79,14 +79,15 @@ Quotas des abonnés dans `chat` : `daily_limit_plus` (400), `hourly_limit_plus` 
 Prérequis : l'identifiant créancier SEPA (ICS) de GOLDEN PRINT, `FR98ZZZ8A3E64`, déclaré auprès de
 Stancer (fait). Migrations `20261030110000_michelia_plus_sepa.sql` (colonne `stancer_intent`) et
 `20261030120000_mandat_chez_michel.sql` (table `mandats_sepa_codes`, colonne `mandats_sepa.preuve`,
-stockage privé `mandats`). Secrets des Edge Functions : `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`,
-`TWILIO_FROM` (service de messagerie `MG…`, expéditeur « Michel IA », ou numéro).
+stockage privé `mandats`). Secrets des Edge Functions : `OVH_APP_KEY`, `OVH_APP_SECRET`,
+`OVH_CONSUMER_KEY`, `OVH_SMS_SERVICE`, `OVH_SMS_SENDER` (expéditeur `MICHELBEER`). Retour arrière :
+`SMS_FOURNISSEUR=twilio` (avec les anciens secrets `TWILIO_*` gardés le temps de la bascule).
 
 Le mandat se signe chez Michel (`_shared/mandat.ts`), plus sur la page Stancer :
 
 - `{souscrire, moyen: "sepa", iban, titulaire, telephone, captcha}` : IBAN vérifié (clé modulo 97,
   zone SEPA), abonnement `en_attente` (`moyen = 'sepa'`), Turnstile et `comptoir_reserver` (genre
-  `paiement`, un SMS = un essai). Michel envoie un code à 6 chiffres par SMS (Twilio) et range une
+  `paiement`, un SMS = un essai). Michel envoie un code à 6 chiffres par SMS (OVH) et range une
   ligne `mandats_sepa_codes` : empreintes salées du code et de l'IBAN, titulaire, téléphone masqué,
   10 minutes, 5 essais ; empreintes vidées à la signature, ligne effacée par le cron au bout d'un jour. Une signature en cours (code accepté depuis moins de 2 minutes) bloque un nouveau code (409), et le mandat n'est posé que si l'abonnement est encore `en_attente` sans `stancer_sepa` (sinon 410, rien n'est prélevé). Réponse `{etat: "code", telephone}` ; 400 avec `champ` si une saisie est fausse.
 - `{signer: {code, iban, titulaire}}` : la page renvoie l'IBAN (jamais gardé entre les deux étapes
