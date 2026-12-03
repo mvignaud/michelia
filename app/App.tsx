@@ -35,6 +35,8 @@ import { cleAppli, loadComptoir } from './src/comptoir';
 import { CookieBanner, type CookieBannerHandle } from './src/CookieBanner';
 import { Doleances } from './src/Doleances';
 import { InstallCard } from './src/InstallCard';
+import { AccueilMichel } from './src/AccueilMichel';
+import { DictonDuJour } from './src/DictonDuJour';
 import { ConsentIA, ecrireConsentementIA, lireConsentementIA } from './src/ConsentIA';
 import { InvitationCard } from './src/InvitationCard';
 import { inviter, LIEN_AVIS, type Invitation, type Moment } from './src/invitations';
@@ -916,6 +918,7 @@ function Chat() {
                 <View style={[styles.bubble, styles.michel]}>
                   <Text style={styles.michelText}>{welcome(name)}</Text>
                 </View>
+                {bubbles.length === 0 && <DictonDuJour />}
                 {bubbles.length === 0 && <InstallCard />}
                 {bubbles.length === 0 && <NotifyCard />}
               </View>
@@ -1337,6 +1340,7 @@ function Chat() {
         {conversation && <ConversationSheet echanges={conversation} onClose={() => setConversation(null)} />}
         <CaptchaHost />
         <CookieBanner ref={cookiesRef} />
+        {Platform.OS !== 'web' && <AccueilMichel />}
         {Platform.OS !== 'web' && (
           <ConsentIA
             visible={consentOuvert}
