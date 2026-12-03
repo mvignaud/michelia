@@ -146,6 +146,9 @@ function Chat() {
   // Document joint à la prochaine question, bouton « Réfléchir » (MichelIA+) et fichiers préparés par Michel
   // (gardés le temps de la visite : ils ne sont pas enregistrés avec la conversation).
   const [docJoint, setDocJoint] = useState<Document>();
+  // Le dernier document reste « sur le comptoir » pour les questions suivantes de la même causette : Michel
+  // ne garde pas le fichier dans l'historique, on le lui renvoie donc tant que la personne ne le retire pas.
+  const [docActif, setDocActif] = useState<{ causette: string; doc: Document }>();
   const [reflechir, setReflechir] = useState(false);
   const [fichiers, setFichiers] = useState<Record<string, Fichier[]>>({});
   const [busy, setBusy] = useState(false);
@@ -603,9 +606,9 @@ function Chat() {
   async function send(input = draft) {
     const text = input.trim();
     const image = attached;
-    const joint = docJoint;
+    const joint = docJoint ?? (docActif?.causette === courante ? docActif.doc : undefined);
     const penser = reflechir && abonne;
-    if ((!text && !image && !joint) || busy) return;
+    if ((!text && !image && !docJoint) || busy) return;
     if (!consentIA) {
       renvoiConsent.current = input;
       setConsentOuvert(true);
@@ -615,7 +618,7 @@ function Chat() {
     const question: Bubble = {
       id: newId(),
       role: 'user',
-      content: text || (joint ? 'Regarde ce document.' : ''),
+      content: text || (docJoint ? 'Regarde ce document.' : ''),
       ...(image && { photo: true, image }),
     };
     const answerId = newId();
@@ -630,6 +633,7 @@ function Chat() {
     setDraft('');
     setAttached(undefined);
     setDocJoint(undefined);
+    setDocActif(joint ? { causette: courante, doc: joint } : undefined);
     setReflechir(false);
     setBusy(true);
 
@@ -1116,11 +1120,17 @@ function Chat() {
                 </Pressable>
               </View>
             )}
-            {docJoint && (
+            {(docJoint ?? (docActif?.causette === courante ? docActif.doc : undefined)) && (
               <View style={styles.docJoint}>
-                <Text style={styles.docJointText} numberOfLines={1}>📎 {docJoint.nom}</Text>
+                <Text style={styles.docJointText} numberOfLines={1}>
+                  📎 {(docJoint ?? docActif?.doc)?.nom}
+                  {docJoint ? '' : ' (reste joint à la conversation)'}
+                </Text>
                 <Pressable
-                  onPress={() => setDocJoint(undefined)}
+                  onPress={() => {
+                    setDocJoint(undefined);
+                    setDocActif(undefined);
+                  }}
                   accessibilityRole="button"
                   accessibilityLabel="Retirer le document"
                   hitSlop={8}
