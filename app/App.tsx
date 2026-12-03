@@ -148,7 +148,7 @@ function Chat() {
   const [docJoint, setDocJoint] = useState<Document>();
   // Le dernier document reste « sur le comptoir » pour les questions suivantes de la même causette : Michel
   // ne garde pas le fichier dans l'historique, on le lui renvoie donc tant que la personne ne le retire pas.
-  const [docActif, setDocActif] = useState<{ causette: string; doc: Document }>();
+  const [docsActifs, setDocsActifs] = useState<Record<string, Document>>({});
   const [reflechir, setReflechir] = useState(false);
   const [fichiers, setFichiers] = useState<Record<string, Fichier[]>>({});
   const [busy, setBusy] = useState(false);
@@ -606,7 +606,7 @@ function Chat() {
   async function send(input = draft) {
     const text = input.trim();
     const image = attached;
-    const joint = docJoint ?? (docActif?.causette === courante ? docActif.doc : undefined);
+    const joint = docJoint ?? docsActifs[courante];
     const penser = reflechir && abonne;
     if ((!text && !image && !docJoint) || busy) return;
     if (!consentIA) {
@@ -633,7 +633,7 @@ function Chat() {
     setDraft('');
     setAttached(undefined);
     setDocJoint(undefined);
-    setDocActif(joint ? { causette: courante, doc: joint } : undefined);
+    if (joint) setDocsActifs((all) => ({ ...all, [courante]: joint }));
     setReflechir(false);
     setBusy(true);
 
@@ -1120,16 +1120,16 @@ function Chat() {
                 </Pressable>
               </View>
             )}
-            {(docJoint ?? (docActif?.causette === courante ? docActif.doc : undefined)) && (
+            {(docJoint ?? docsActifs[courante]) && (
               <View style={styles.docJoint}>
                 <Text style={styles.docJointText} numberOfLines={1}>
-                  📎 {(docJoint ?? docActif?.doc)?.nom}
+                  📎 {(docJoint ?? docsActifs[courante])?.nom}
                   {docJoint ? '' : ' (reste joint à la conversation)'}
                 </Text>
                 <Pressable
                   onPress={() => {
                     setDocJoint(undefined);
-                    setDocActif(undefined);
+                    setDocsActifs(({ [courante]: _, ...reste }) => reste);
                   }}
                   accessibilityRole="button"
                   accessibilityLabel="Retirer le document"
