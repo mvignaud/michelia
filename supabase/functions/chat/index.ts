@@ -657,7 +657,7 @@ Deno.serve(async (req) => {
     const dernierMsg = messages[messages.length - 1];
     messages[messages.length - 1] = {
       ...dernierMsg,
-      content: `${dernierMsg.content}\n\n<document_joint>\n${document.slice(0, maxDoc)}${coupe ? "\n[…document coupé]" : ""}\n</document_joint>`,
+      content: `${dernierMsg.content}\n\n<document_joint>\n${document.slice(0, maxDoc)}${coupe ? `\n[…document coupé : seuls les ${maxDoc} premiers caractères sont lus, dis-le franchement et propose à la personne d'envoyer la suite en morceaux]` : ""}\n</document_joint>`,
     };
   }
   // Abonné MichelIA+ avec une question qui s'y prête, un document à analyser ou le bouton « Réfléchir » : gros modèle.
