@@ -1,5 +1,5 @@
 ---
-maj: 2026-12-03
+maj: 2026-12-07
 ---
 <!--
 Ce qui mijote chez Michel : la feuille de route publique, page michel.beer/ca-mijote (/roadmap y mène).
