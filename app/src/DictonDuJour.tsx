@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { AppState, Image, StyleSheet, Text, View } from 'react-native';
 import { supabase } from './supabase';
 import { colors, serif } from './theme';
 
@@ -12,16 +12,38 @@ export function DictonDuJour() {
 
   useEffect(() => {
     let actif = true;
-    supabase
-      .rpc('dicton_du_jour')
-      .then(({ data, error }) => {
-        const ligne = Array.isArray(data) ? data[0] : data;
-        if (actif && !error && ligne && typeof ligne.text === 'string' && ligne.text.trim())
-          setDicton({ kind: ligne.kind === 'coup_de_gueule' ? 'coup_de_gueule' : 'dicton', text: ligne.text.trim() });
-      })
-      .then(undefined, () => undefined);
+    let essai: ReturnType<typeof setTimeout> | undefined;
+
+    // Relit le dicton : au montage, au retour au premier plan, et toutes les 10 min tant qu'il n'est pas écrit
+    // (ou si le jour a changé). Rien ne s'affiche si la lecture échoue.
+    function charger() {
+      if (essai) clearTimeout(essai);
+      supabase
+        .rpc('dicton_du_jour')
+        .then(({ data, error }) => {
+          if (!actif) return;
+          const ligne = Array.isArray(data) ? data[0] : data;
+          if (!error && ligne && typeof ligne.text === 'string' && ligne.text.trim()) {
+            setDicton({ kind: ligne.kind === 'coup_de_gueule' ? 'coup_de_gueule' : 'dicton', text: ligne.text.trim() });
+          } else {
+            // Pas encore écrit aujourd'hui : on ne garde pas celui de la veille et on réessaie plus tard.
+            setDicton(null);
+            essai = setTimeout(charger, 10 * 60 * 1000);
+          }
+        })
+        .then(undefined, () => {
+          if (actif) essai = setTimeout(charger, 10 * 60 * 1000);
+        });
+    }
+
+    charger();
+    const abonnement = AppState.addEventListener('change', (etat) => {
+      if (etat === 'active') charger();
+    });
     return () => {
       actif = false;
+      if (essai) clearTimeout(essai);
+      abonnement.remove();
     };
   }, []);
 
