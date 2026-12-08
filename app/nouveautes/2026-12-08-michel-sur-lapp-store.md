@@ -1,5 +1,6 @@
 ---
 date: 2026-12-08
+pr: 226
 titre: Michel est sur l'App Store
 type: nouveau
 plateformes: ios
