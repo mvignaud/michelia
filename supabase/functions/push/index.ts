@@ -167,6 +167,9 @@ async function targetsForUsers(userIds: string[]): Promise<Target[]> {
   return data as Target[];
 }
 
+// Supprime les balises {prenom} non substituées (les push sont des broadcasts sans nom par utilisateur).
+const stripPrenom = (text: string) => text.replace(/ ?\{prenom\}/g, "").trim();
+
 // Annonces du back-office : réservées d'abord, puis envoyées une par une.
 async function sendBroadcasts() {
   const { data, error } = await admin.rpc("claim_push_broadcasts");
@@ -174,7 +177,7 @@ async function sendBroadcasts() {
   const report = [];
   for (const b of data as { id: number; subject: string; body: string; audience: string }[]) {
     try {
-      const result = await sendPush(await targetsFor(b.audience), { title: b.subject, body: b.body });
+      const result = await sendPush(await targetsFor(b.audience), { title: stripPrenom(b.subject), body: stripPrenom(b.body) });
       const status = result.sent > 0 || result.failed === 0 ? "envoye" : "echec";
       await admin.from("broadcasts").update({ push_status: status, push_sent: result.sent }).eq("id", b.id);
       report.push({ id: b.id, status, ...result, expired: result.expired.length });
