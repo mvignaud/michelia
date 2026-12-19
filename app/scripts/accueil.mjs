@@ -60,7 +60,7 @@ const DONNEES = {
       logo: `${SITE}/icones/icone-512.png`,
       email: 'contact@michel.beer',
       address: { '@type': 'PostalAddress', addressLocality: 'Manciet', postalCode: '32370', addressRegion: 'Gers', addressCountry: 'FR' },
-      sameAs: ['https://github.com/mvignaud/michelia', 'https://www.facebook.com/michel.beer.32', 'https://www.instagram.com/michel.beer.32/', 'https://fr.trustpilot.com/review/michel.beer', ...STORES.map(([, lien]) => lien)],
+      sameAs: ['https://git.e-ko.fr/mvignaud/michelia', 'https://www.facebook.com/michel.beer.32', 'https://www.instagram.com/michel.beer.32/', 'https://fr.trustpilot.com/review/michel.beer', ...STORES.map(([, lien]) => lien)],
     },
     {
       '@type': 'WebApplication',
@@ -177,7 +177,7 @@ const ORDINATEUR = `<section class="bloc creme" id="ordinateur"><div class="bord
 <h2>Michel, aussi sur ton ordinateur.</h2>
 <p>Un vrai logiciel pour Windows, Mac et Linux. Michel s'installe, se range dans la barre en haut ou en bas de l'écran, et rapplique quand tu tapes Ctrl+Maj+M (Cmd+Maj+M sur Mac), même au milieu d'autre chose. Il te prévient quand il a répondu, et il te dit quand une nouvelle version sort.</p>
 <div class="liens">${TELECHARGER.map(([os, lien]) => `<a class="bouton" href="${lien}">Pour ${os}</a>`).join('')}</div>
-<p class="petit-texte">Linux : fichier AppImage, aussi en <a href="/telecharger/linux-deb">.deb</a> et <a href="/telecharger/linux-rpm">.rpm</a>. Sous Windows, la première fois, l'écran bleu « Windows a protégé votre ordinateur » peut faire la grimace : « Informations complémentaires », puis « Exécuter quand même ». Gratuit et libre, le code est sur <a href="https://github.com/mvignaud/michelia">GitHub</a>.</p>
+<p class="petit-texte">Linux : fichier AppImage, aussi en <a href="/telecharger/linux-deb">.deb</a> et <a href="/telecharger/linux-rpm">.rpm</a>. Sous Windows, la première fois, l'écran bleu « Windows a protégé votre ordinateur » peut faire la grimace : « Informations complémentaires », puis « Exécuter quand même ». Gratuit et libre, le code est sur <a href="https://git.e-ko.fr/mvignaud/michelia">git.e-ko.fr</a>.</p>
 </div></section>
 
 `;
@@ -237,7 +237,7 @@ ${MESURE}
 <p class="intro">Les intelligences artificielles parlent toutes pareil, comme une notice de lave-linge. Michel, lui, parle comme chez nous. Et il est pour tout le monde.</p>
 <div class="cartes">
 <div class="carte"><div class="emoji">🎁</div><h3>Gratuit, pour de vrai</h3><p>Pas besoin de payer pour causer avec Michel, ni même de créer un compte. Pas de pub non plus : ici on ne vend pas tes questions.</p></div>
-<div class="carte"><div class="emoji">🔓</div><h3>Libre et ouvert</h3><p>Tout le code de MichelIA est public, sous licence libre GPL. Chacun peut aller voir <a href="https://github.com/mvignaud/michelia">comment il est fait</a>, rien n'est caché.</p></div>
+<div class="carte"><div class="emoji">🔓</div><h3>Libre et ouvert</h3><p>Tout le code de MichelIA est public, sous licence libre GPL. Chacun peut aller voir <a href="https://git.e-ko.fr/mvignaud/michelia">comment il est fait</a>, rien n'est caché.</p></div>
 <div class="carte"><div class="emoji">🌻</div><h3>100 % Gers</h3><p>L'accent, les mots, la garbure et le marché du jeudi. Michel garde la culture du Sud-Ouest bien vivante, même dans une machine.</p></div>
 </div>
 </div></section>

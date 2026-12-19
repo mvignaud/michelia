@@ -42,7 +42,7 @@ La référence du projet est dans l'adresse du tableau de bord Supabase.
 
 ## 4. Site web sur Cloudflare Pages
 
-1. [dash.cloudflare.com](https://dash.cloudflare.com) > **Workers & Pages > Créer > Pages > Connecter à Git**, choisir `mvignaud/michelia`.
+1. [dash.cloudflare.com](https://dash.cloudflare.com) > **Workers & Pages > Créer > Pages > Connecter à Git**, choisir `mvignaud/michelia` (dépôt actuel : https://git.e-ko.fr/mvignaud/michelia, GitLab E-KO).
 2. Réglages de build :
    - Répertoire racine : `app`
    - Commande : `npm run build:web`
